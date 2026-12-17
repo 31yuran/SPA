@@ -6,6 +6,7 @@ import type {
   PagedResult,
   SortDirection,
 } from './api/types'
+import { CommentNode } from './components/CommentNode'
 import { CommentsTable } from './components/CommentsTable'
 
 const PAGE_SIZE = 25
@@ -23,6 +24,7 @@ function App() {
   const [sortDir, setSortDir] = useState<SortDirection>('desc')
   const [page, setPage] = useState(1)
   const [reloadKey, setReloadKey] = useState(0)
+  const [replyTarget, setReplyTarget] = useState<CommentThreadDto | null>(null)
 
   const [data, setData] = useState<PagedResult<CommentThreadDto>>(EMPTY_RESULT)
   const [settledKey, setSettledKey] = useState('')
@@ -69,6 +71,10 @@ function App() {
     [sortBy],
   )
 
+  const handleReply = useCallback((comment: CommentThreadDto) => {
+    setReplyTarget((prev) => (prev?.id === comment.id ? null : comment))
+  }, [])
+
   return (
     <main className="container">
       <header className="page-header">
@@ -88,6 +94,22 @@ function App() {
         </div>
       )}
 
+      {replyTarget && (
+        <div className="reply-banner">
+          <span>
+            Ответ на комментарий пользователя{' '}
+            <strong>{replyTarget.userName}</strong>
+          </span>
+          <button
+            type="button"
+            className="retry-button"
+            onClick={() => setReplyTarget(null)}
+          >
+            Отменить
+          </button>
+        </div>
+      )}
+
       <CommentsTable
         items={data.items}
         sortBy={sortBy}
@@ -99,6 +121,22 @@ function App() {
         onSortChange={handleSortChange}
         onPageChange={setPage}
       />
+
+      {data.items.length > 0 && (
+        <section className="threads-section" aria-label="Ветки обсуждения">
+          <h2 className="section-title">Ветки комментариев</h2>
+          <div className="threads-list">
+            {data.items.map((rootComment) => (
+              <CommentNode
+                key={rootComment.id}
+                comment={rootComment}
+                activeReplyId={replyTarget?.id ?? null}
+                onReply={handleReply}
+              />
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   )
 }

@@ -123,7 +123,9 @@ export function CommentsTable({
                     </td>
                     <td>
                       <div className="comment-preview-cell">
-                        <span>{extractPlainTextPreview(item.sanitizedHtml)}</span>
+                        <a href={`#comment-${item.id}`} className="thread-jump-link">
+                          {extractPlainTextPreview(item.sanitizedHtml)}
+                        </a>
                         {repliesCount > 0 && (
                           <span className="replies-badge">
                             Ответов: {repliesCount}
