@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchComments } from './api/commentsApi'
 import type {
+  AttachmentDto,
   CommentSortField,
   CommentThreadDto,
   PagedResult,
   SortDirection,
 } from './api/types'
+import { AttachmentModal } from './components/AttachmentModal'
+import { CommentForm } from './components/CommentForm'
 import { CommentNode } from './components/CommentNode'
 import { CommentsTable } from './components/CommentsTable'
 
@@ -25,6 +28,8 @@ function App() {
   const [page, setPage] = useState(1)
   const [reloadKey, setReloadKey] = useState(0)
   const [replyTarget, setReplyTarget] = useState<CommentThreadDto | null>(null)
+  const [activeAttachment, setActiveAttachment] =
+    useState<AttachmentDto | null>(null)
 
   const [data, setData] = useState<PagedResult<CommentThreadDto>>(EMPTY_RESULT)
   const [settledKey, setSettledKey] = useState('')
@@ -72,7 +77,20 @@ function App() {
   )
 
   const handleReply = useCallback((comment: CommentThreadDto) => {
-    setReplyTarget((prev) => (prev?.id === comment.id ? null : comment))
+    setReplyTarget((prev) => {
+      const next = prev?.id === comment.id ? null : comment
+      if (next) {
+        document
+          .getElementById('comment-form-section')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+      return next
+    })
+  }, [])
+
+  const handleCommentCreated = useCallback(() => {
+    setPage(1)
+    setReloadKey((k) => k + 1)
   }, [])
 
   return (
@@ -80,6 +98,12 @@ function App() {
       <header className="page-header">
         <h1>Комментарии</h1>
       </header>
+
+      <CommentForm
+        replyTarget={replyTarget}
+        onCancelReply={() => setReplyTarget(null)}
+        onCommentCreated={handleCommentCreated}
+      />
 
       {error && (
         <div className="error-banner" role="alert">
@@ -90,22 +114,6 @@ function App() {
             onClick={() => setReloadKey((k) => k + 1)}
           >
             Повторить
-          </button>
-        </div>
-      )}
-
-      {replyTarget && (
-        <div className="reply-banner">
-          <span>
-            Ответ на комментарий пользователя{' '}
-            <strong>{replyTarget.userName}</strong>
-          </span>
-          <button
-            type="button"
-            className="retry-button"
-            onClick={() => setReplyTarget(null)}
-          >
-            Отменить
           </button>
         </div>
       )}
@@ -132,11 +140,17 @@ function App() {
                 comment={rootComment}
                 activeReplyId={replyTarget?.id ?? null}
                 onReply={handleReply}
+                onOpenAttachment={setActiveAttachment}
               />
             ))}
           </div>
         </section>
       )}
+
+      <AttachmentModal
+        attachment={activeAttachment}
+        onClose={() => setActiveAttachment(null)}
+      />
     </main>
   )
 }

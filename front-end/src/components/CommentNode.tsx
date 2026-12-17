@@ -1,4 +1,4 @@
-import type { CommentThreadDto } from '../api/types'
+import type { AttachmentDto, CommentThreadDto } from '../api/types'
 import { formatCommentDate } from '../utils/formatDate'
 import { sanitizeCommentHtml } from '../utils/sanitizeHtml'
 
@@ -6,6 +6,7 @@ interface CommentNodeProps {
   comment: CommentThreadDto
   activeReplyId: string | null
   onReply: (comment: CommentThreadDto) => void
+  onOpenAttachment: (attachment: AttachmentDto) => void
 }
 
 const AVATAR_COLORS = [
@@ -37,6 +38,7 @@ export function CommentNode({
   comment,
   activeReplyId,
   onReply,
+  onOpenAttachment,
 }: CommentNodeProps) {
   const isReplyingHere = activeReplyId === comment.id
   const safeHtml = sanitizeCommentHtml(comment.sanitizedHtml)
@@ -89,11 +91,36 @@ export function CommentNode({
       />
 
       {comment.attachment && (
-        <div className="comment-attachment-chip">
-          <span>
-            {comment.attachment.type === 'Image' ? '🖼️' : '📄'}{' '}
-            {comment.attachment.originalFileName}
-          </span>
+        <div className="comment-attachment-block">
+          {comment.attachment.type === 'Image' ? (
+            <button
+              type="button"
+              className="attachment-thumb-button"
+              onClick={() => onOpenAttachment(comment.attachment!)}
+              title="Открыть изображение"
+            >
+              <img
+                src={comment.attachment.url}
+                alt={comment.attachment.originalFileName}
+                className="attachment-thumb"
+              />
+              <span className="attachment-caption">
+                {comment.attachment.originalFileName}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="attachment-file-button"
+              onClick={() => onOpenAttachment(comment.attachment!)}
+              title="Открыть текстовый файл"
+            >
+              <span>📄 {comment.attachment.originalFileName}</span>
+              <span className="attachment-size">
+                {Math.max(1, Math.round(comment.attachment.sizeBytes / 1024))} KB
+              </span>
+            </button>
+          )}
         </div>
       )}
 
@@ -105,6 +132,7 @@ export function CommentNode({
               comment={reply}
               activeReplyId={activeReplyId}
               onReply={onReply}
+              onOpenAttachment={onOpenAttachment}
             />
           ))}
         </div>
