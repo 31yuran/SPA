@@ -54,7 +54,10 @@ public class ImageAttachmentProcessor : IImageAttachmentProcessor
             return ProcessedImageResult.Failure("Only JPG, PNG, and GIF image files are allowed.");
         }
 
-        await using var inputBuffer = await ReadBoundedAsync(fileStream, cancellationToken);
+        await using var inputBuffer = await AttachmentStreamReader.ReadBoundedAsync(
+            fileStream,
+            MaxUploadBytes,
+            cancellationToken);
         if (inputBuffer is null)
         {
             return ProcessedImageResult.Failure(
@@ -122,28 +125,4 @@ public class ImageAttachmentProcessor : IImageAttachmentProcessor
         GifFormat => GifSpec,
         _ => null
     };
-
-    private static async Task<MemoryStream?> ReadBoundedAsync(
-        Stream source,
-        CancellationToken cancellationToken)
-    {
-        var memoryStream = new MemoryStream();
-        var buffer = new byte[81920];
-        long totalRead = 0;
-
-        int bytesRead;
-        while ((bytesRead = await source.ReadAsync(buffer, cancellationToken)) > 0)
-        {
-            totalRead += bytesRead;
-            if (totalRead > MaxUploadBytes)
-            {
-                await memoryStream.DisposeAsync();
-                return null;
-            }
-
-            await memoryStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
-        }
-
-        return memoryStream;
-    }
 }
