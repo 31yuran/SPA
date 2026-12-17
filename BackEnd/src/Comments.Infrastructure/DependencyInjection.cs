@@ -1,3 +1,5 @@
+using Comments.Application.Captcha;
+using Comments.Infrastructure.Captcha;
 using Comments.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +18,9 @@ public static class DependencyInjection
             options.UseNpgsql(
                 connectionString,
                 npgsql => npgsql.MigrationsAssembly(typeof(CommentsDbContext).Assembly.FullName)));
+
+        services.AddMemoryCache();
+        services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
 
         return services;
     }
