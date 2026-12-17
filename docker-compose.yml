@@ -49,6 +49,7 @@ services:
       Database__AutoMigrate: "true"
       Storage__UploadsPath: /app/uploads
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      Cors__AllowedOrigins__1: http://localhost:${FRONTEND_PORT:-3000}
     ports:
       - "${API_PORT:-8080}:8080"
     volumes:
@@ -59,6 +60,18 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
+
+  frontend:
+    build:
+      context: ./front-end
+      dockerfile: Dockerfile
+    container_name: spa-frontend
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
 
 volumes:
   pgdata:
