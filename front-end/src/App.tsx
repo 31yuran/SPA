@@ -6,6 +6,7 @@ import type {
   PagedResult,
   SortDirection,
 } from './api/types'
+import { CommentForm } from './components/CommentForm'
 import { CommentNode } from './components/CommentNode'
 import { CommentsTable } from './components/CommentsTable'
 
@@ -72,7 +73,20 @@ function App() {
   )
 
   const handleReply = useCallback((comment: CommentThreadDto) => {
-    setReplyTarget((prev) => (prev?.id === comment.id ? null : comment))
+    setReplyTarget((prev) => {
+      const next = prev?.id === comment.id ? null : comment
+      if (next) {
+        document
+          .getElementById('comment-form-section')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+      return next
+    })
+  }, [])
+
+  const handleCommentCreated = useCallback(() => {
+    setPage(1)
+    setReloadKey((k) => k + 1)
   }, [])
 
   return (
@@ -80,6 +94,12 @@ function App() {
       <header className="page-header">
         <h1>Комментарии</h1>
       </header>
+
+      <CommentForm
+        replyTarget={replyTarget}
+        onCancelReply={() => setReplyTarget(null)}
+        onCommentCreated={handleCommentCreated}
+      />
 
       {error && (
         <div className="error-banner" role="alert">
@@ -90,22 +110,6 @@ function App() {
             onClick={() => setReloadKey((k) => k + 1)}
           >
             Повторить
-          </button>
-        </div>
-      )}
-
-      {replyTarget && (
-        <div className="reply-banner">
-          <span>
-            Ответ на комментарий пользователя{' '}
-            <strong>{replyTarget.userName}</strong>
-          </span>
-          <button
-            type="button"
-            className="retry-button"
-            onClick={() => setReplyTarget(null)}
-          >
-            Отменить
           </button>
         </div>
       )}
