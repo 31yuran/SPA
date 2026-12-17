@@ -4,7 +4,12 @@ export interface CommentFormFields {
   homePage: string
   captchaCode: string
   text: string
+  attachment?: File | null
 }
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+const MAX_TEXT_BYTES = 100 * 1024
+const ALLOWED_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.gif'])
 
 const USER_NAME_REGEX = /^[a-zA-Z0-9]+$/
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -68,6 +73,31 @@ export function validateCommentXhtmlClient(rawText: string): string | null {
   return null
 }
 
+export function validateAttachmentFile(file: File | null | undefined): string | null {
+  if (!file) {
+    return null
+  }
+
+  const dotIndex = file.name.lastIndexOf('.')
+  const ext = dotIndex >= 0 ? file.name.slice(dotIndex).toLowerCase() : ''
+
+  if (ext === '.txt') {
+    if (file.size <= 0 || file.size > MAX_TEXT_BYTES) {
+      return 'Текстовый файл (.txt) не должен превышать 100 KB.'
+    }
+    return null
+  }
+
+  if (ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
+    if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
+      return 'Размер изображения не должен превышать 5 MB.'
+    }
+    return null
+  }
+
+  return 'Допустимы только картинки (JPG, PNG, GIF) или текстовый файл (TXT).'
+}
+
 export function validateCommentForm(
   fields: CommentFormFields,
 ): Record<string, string[]> {
@@ -101,6 +131,11 @@ export function validateCommentForm(
   const textError = validateCommentXhtmlClient(fields.text)
   if (textError) {
     errors.text = [textError]
+  }
+
+  const attachmentError = validateAttachmentFile(fields.attachment)
+  if (attachmentError) {
+    errors.attachment = [attachmentError]
   }
 
   return errors

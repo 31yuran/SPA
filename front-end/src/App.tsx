@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchComments } from './api/commentsApi'
 import type {
+  AttachmentDto,
   CommentSortField,
   CommentThreadDto,
   PagedResult,
   SortDirection,
 } from './api/types'
+import { AttachmentModal } from './components/AttachmentModal'
 import { CommentForm } from './components/CommentForm'
 import { CommentNode } from './components/CommentNode'
 import { CommentsTable } from './components/CommentsTable'
@@ -26,6 +28,8 @@ function App() {
   const [page, setPage] = useState(1)
   const [reloadKey, setReloadKey] = useState(0)
   const [replyTarget, setReplyTarget] = useState<CommentThreadDto | null>(null)
+  const [activeAttachment, setActiveAttachment] =
+    useState<AttachmentDto | null>(null)
 
   const [data, setData] = useState<PagedResult<CommentThreadDto>>(EMPTY_RESULT)
   const [settledKey, setSettledKey] = useState('')
@@ -136,11 +140,17 @@ function App() {
                 comment={rootComment}
                 activeReplyId={replyTarget?.id ?? null}
                 onReply={handleReply}
+                onOpenAttachment={setActiveAttachment}
               />
             ))}
           </div>
         </section>
       )}
+
+      <AttachmentModal
+        attachment={activeAttachment}
+        onClose={() => setActiveAttachment(null)}
+      />
     </main>
   )
 }

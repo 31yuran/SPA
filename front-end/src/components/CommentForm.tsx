@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import {
   ApiRequestError,
   createComment,
@@ -10,6 +10,7 @@ import type { CaptchaChallenge, CommentThreadDto } from '../api/types'
 import { sanitizeCommentHtml } from '../utils/sanitizeHtml'
 import {
   isValidHttpUrl,
+  validateAttachmentFile,
   validateCommentForm,
   validateCommentXhtmlClient,
 } from '../utils/validateCommentForm'
@@ -38,6 +39,7 @@ export function CommentForm({
   const [homePage, setHomePage] = useState('')
   const [captchaCode, setCaptchaCode] = useState('')
   const [text, setText] = useState('')
+  const [attachment, setAttachment] = useState<File | null>(null)
 
   const [captcha, setCaptcha] = useState<CaptchaChallenge | null>(null)
   const [captchaReloadKey, setCaptchaReloadKey] = useState(0)
@@ -57,6 +59,7 @@ export function CommentForm({
   const [linkError, setLinkError] = useState<string | null>(null)
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const refreshCaptcha = useCallback(() => {
     setCaptchaReloadKey((k) => k + 1)
@@ -159,6 +162,34 @@ export function CommentForm({
     }
   }
 
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const selected = event.target.files?.[0] ?? null
+    setAttachment(selected)
+
+    const error = validateAttachmentFile(selected)
+    setFieldErrors((prev) => {
+      const next = { ...prev }
+      if (error) {
+        next.attachment = [error]
+      } else {
+        delete next.attachment
+      }
+      return next
+    })
+  }
+
+  const handleClearAttachment = () => {
+    setAttachment(null)
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+    setFieldErrors((prev) => {
+      const next = { ...prev }
+      delete next.attachment
+      return next
+    })
+  }
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setGeneralError(null)
@@ -169,6 +200,7 @@ export function CommentForm({
       homePage,
       captchaCode,
       text,
+      attachment,
     })
 
     if (!captcha) {
@@ -192,10 +224,15 @@ export function CommentForm({
         captchaCode: captchaCode.trim(),
         text,
         parentId: replyTarget?.id ?? null,
+        attachment,
       })
 
       setText('')
       setCaptchaCode('')
+      setAttachment(null)
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
       setPreviewHtml(null)
       setIsLinkDialogOpen(false)
       onCancelReply()
@@ -395,6 +432,31 @@ export function CommentForm({
             />
           </div>
         )}
+
+        <div className="form-field">
+          <label htmlFor="commentAttachment">
+            Файл (картинка JPG/PNG/GIF или .txt до 100 KB)
+          </label>
+          <div className="file-input-row">
+            <input
+              id="commentAttachment"
+              ref={fileInputRef}
+              type="file"
+              accept=".jpg,.jpeg,.png,.gif,.txt"
+              onChange={handleFileChange}
+            />
+            {attachment && (
+              <button
+                type="button"
+                className="retry-button"
+                onClick={handleClearAttachment}
+              >
+                Убрать ({Math.max(1, Math.round(attachment.size / 1024))} KB)
+              </button>
+            )}
+          </div>
+          {renderFieldError('attachment')}
+        </div>
 
         <div className="captcha-row">
           <div className="captcha-image-box">
