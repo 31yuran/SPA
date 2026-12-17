@@ -1,0 +1,336 @@
+using MailAddress = System.Net.Mail.MailAddress;
+using Comments.Application.Attachments;
+using Comments.Application.Captcha;
+using Comments.Application.Comments.Contracts;
+using Comments.Application.Comments.Interfaces;
+using Comments.Application.Security;
+using Comments.Domain.Entities;
+
+namespace Comments.Application.Comments.Services;
+
+public class CommentService(
+    ICommentRepository commentRepository,
+    ICaptchaService captchaService,
+    IXhtmlCommentValidator xhtmlValidator,
+    IImageAttachmentProcessor imageProcessor,
+    ITextAttachmentProcessor textProcessor,
+    IAttachmentStorage attachmentStorage) : ICommentService
+{
+    public const int DefaultPageSize = 25;
+    public const int MaxPageSize = 100;
+
+    private record PreparedAttachment(
+        byte[] Content,
+        string ContentType,
+        string FileExtension,
+        bool IsImage,
+        int? Width,
+        int? Height,
+        string OriginalFileName,
+        long SizeBytes);
+
+    public Task<PagedResult<CommentThreadDto>> GetCommentsAsync(
+        CommentSortField sortBy,
+        SortDirection sortDir,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedPage = page < 1 ? 1 : page;
+        var normalizedPageSize = pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
+
+        return commentRepository.GetPagedThreadsAsync(
+            sortBy,
+            sortDir,
+            normalizedPage,
+            normalizedPageSize,
+            cancellationToken);
+    }
+
+    public PreviewCommentResult Preview(string rawText)
+    {
+        var result = xhtmlValidator.ValidateAndSanitize(rawText);
+        return new PreviewCommentResult(result.IsValid, result.SanitizedHtml, result.Errors);
+    }
+
+    public async Task<CreateCommentResult> CreateAsync(
+        CreateCommentCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var fieldErrors = ValidateBasicFields(command);
+        if (fieldErrors.Count > 0)
+        {
+            return CreateCommentResult.ValidationFailure(fieldErrors);
+        }
+
+        if (!captchaService.ValidateAndConsume(command.CaptchaId, command.CaptchaCode))
+        {
+            return CreateCommentResult.ValidationFailure(SingleError("captchaCode", "Invalid or expired CAPTCHA."));
+        }
+
+        var xhtmlResult = xhtmlValidator.ValidateAndSanitize(command.Text);
+        if (!xhtmlResult.IsValid || xhtmlResult.SanitizedHtml is null)
+        {
+            return CreateCommentResult.ValidationFailure(
+                new Dictionary<string, string[]> { ["text"] = [.. xhtmlResult.Errors] });
+        }
+
+        Comment? parent = null;
+        if (command.ParentId.HasValue)
+        {
+            parent = await commentRepository.GetByIdAsync(command.ParentId.Value, cancellationToken);
+            if (parent is null)
+            {
+                return CreateCommentResult.NotFoundParent(command.ParentId.Value);
+            }
+        }
+
+        PreparedAttachment? preparedAttachment = null;
+        if (command.Attachment is not null)
+        {
+            var (attachment, error) = await PrepareAttachmentAsync(command.Attachment, cancellationToken);
+            if (error is not null)
+            {
+                return CreateCommentResult.ValidationFailure(SingleError("attachment", error));
+            }
+
+            preparedAttachment = attachment;
+        }
+
+        var author = ClientIdentity.Create(
+            command.UserName,
+            command.Email,
+            command.HomePage,
+            string.IsNullOrWhiteSpace(command.IpAddress) ? "unknown" : command.IpAddress,
+            string.IsNullOrWhiteSpace(command.UserAgent) ? "unknown" : command.UserAgent);
+
+        var comment = parent is null
+            ? Comment.CreateRoot(author.Id, command.Text, xhtmlResult.SanitizedHtml)
+            : Comment.CreateReply(parent, author.Id, command.Text, xhtmlResult.SanitizedHtml);
+
+        string? storedFileName = null;
+        Attachment? domainAttachment = null;
+
+        try
+        {
+            if (preparedAttachment is not null)
+            {
+                storedFileName = await attachmentStorage.SaveAsync(
+                    preparedAttachment.Content,
+                    preparedAttachment.FileExtension,
+                    cancellationToken);
+
+                domainAttachment = preparedAttachment.IsImage
+                    ? Attachment.CreateImage(
+                        comment.Id,
+                        preparedAttachment.OriginalFileName,
+                        storedFileName,
+                        preparedAttachment.ContentType,
+                        preparedAttachment.SizeBytes,
+                        preparedAttachment.Width!.Value,
+                        preparedAttachment.Height!.Value)
+                    : Attachment.CreateText(
+                        comment.Id,
+                        preparedAttachment.OriginalFileName,
+                        storedFileName,
+                        preparedAttachment.ContentType,
+                        preparedAttachment.SizeBytes);
+
+                comment.SetAttachment(domainAttachment);
+            }
+
+            await commentRepository.AddAsync(author, comment, cancellationToken);
+        }
+        catch
+        {
+            if (storedFileName is not null)
+            {
+                await attachmentStorage.DeleteIfExistsAsync(storedFileName, CancellationToken.None);
+            }
+
+            throw;
+        }
+
+        var attachmentDto = domainAttachment is null
+            ? null
+            : new AttachmentDto(
+                domainAttachment.Id,
+                domainAttachment.AttachmentType,
+                domainAttachment.OriginalFileName,
+                domainAttachment.ContentType,
+                domainAttachment.SizeBytes,
+                domainAttachment.Width,
+                domainAttachment.Height,
+                $"/api/attachments/{domainAttachment.Id}");
+
+        var dto = new CommentThreadDto(
+            comment.Id,
+            comment.ParentId,
+            comment.RootId,
+            author.UserName,
+            author.Email,
+            author.HomePage,
+            comment.SanitizedHtml,
+            comment.Depth,
+            comment.CreatedAt,
+            attachmentDto,
+            []);
+
+        return CreateCommentResult.Success(dto);
+    }
+
+    public async Task<(AttachmentDownloadDto Metadata, Stream Content)?> GetAttachmentForDownloadAsync(
+        Guid attachmentId,
+        CancellationToken cancellationToken = default)
+    {
+        var metadata = await commentRepository.GetAttachmentByIdAsync(attachmentId, cancellationToken);
+        if (metadata is null)
+        {
+            return null;
+        }
+
+        var stream = await attachmentStorage.OpenReadAsync(metadata.StoredFileName, cancellationToken);
+        if (stream is null)
+        {
+            return null;
+        }
+
+        return (metadata, stream);
+    }
+
+    private Dictionary<string, string[]> ValidateBasicFields(CreateCommentCommand command)
+    {
+        var errors = new Dictionary<string, List<string>>();
+
+        if (string.IsNullOrWhiteSpace(command.UserName))
+        {
+            AddError(errors, "userName", "User Name is required.");
+        }
+        else
+        {
+            var trimmedName = command.UserName.Trim();
+            if (trimmedName.Length > 100)
+            {
+                AddError(errors, "userName", "User Name must not exceed 100 characters.");
+            }
+            else if (!InputValidationPatterns.UserNameRegex().IsMatch(trimmedName))
+            {
+                AddError(errors, "userName", "User Name must contain only Latin letters and digits.");
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(command.Email))
+        {
+            AddError(errors, "email", "E-mail is required.");
+        }
+        else
+        {
+            var trimmedEmail = command.Email.Trim();
+            if (trimmedEmail.Length > 255 || !IsValidEmail(trimmedEmail))
+            {
+                AddError(errors, "email", "Invalid E-mail format.");
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(command.HomePage))
+        {
+            var trimmedHomePage = command.HomePage.Trim();
+            if (trimmedHomePage.Length > 500 || !xhtmlValidator.IsValidHttpUrl(trimmedHomePage))
+            {
+                AddError(errors, "homePage", "Home page must be a valid http:// or https:// URL.");
+            }
+        }
+
+        if (command.CaptchaId == Guid.Empty)
+        {
+            AddError(errors, "captchaId", "CaptchaId is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(command.CaptchaCode))
+        {
+            AddError(errors, "captchaCode", "CAPTCHA code is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(command.Text))
+        {
+            AddError(errors, "text", "Comment text is required.");
+        }
+
+        return errors.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToArray());
+    }
+
+    private async Task<(PreparedAttachment? Attachment, string? Error)> PrepareAttachmentAsync(
+        UploadedAttachmentInput input,
+        CancellationToken cancellationToken)
+    {
+        var originalFileName = Path.GetFileName(input.FileName);
+        if (string.IsNullOrWhiteSpace(originalFileName))
+        {
+            originalFileName = "attachment";
+        }
+
+        if (string.Equals(Path.GetExtension(originalFileName), ".txt", StringComparison.OrdinalIgnoreCase))
+        {
+            var textResult = await textProcessor.ValidateAndProcessAsync(
+                input.ContentStream,
+                originalFileName,
+                input.SizeBytes,
+                cancellationToken);
+
+            if (!textResult.IsValid || textResult.Content is null)
+            {
+                return (null, textResult.Error ?? "Invalid text attachment.");
+            }
+
+            return (new PreparedAttachment(
+                textResult.Content,
+                textResult.ContentType!,
+                textResult.FileExtension!,
+                false,
+                null,
+                null,
+                originalFileName,
+                textResult.Content.LongLength), null);
+        }
+
+        var imageResult = await imageProcessor.ValidateAndProcessAsync(
+            input.ContentStream,
+            originalFileName,
+            input.SizeBytes,
+            cancellationToken);
+
+        if (!imageResult.IsValid || imageResult.Content is null)
+        {
+            return (null, imageResult.Error ?? "Invalid image attachment.");
+        }
+
+        return (new PreparedAttachment(
+            imageResult.Content,
+            imageResult.ContentType!,
+            imageResult.FileExtension!,
+            true,
+            imageResult.Width,
+            imageResult.Height,
+            originalFileName,
+            imageResult.Content.LongLength), null);
+    }
+
+    private static bool IsValidEmail(string email) =>
+        MailAddress.TryCreate(email, out var address) &&
+        string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase) &&
+        address.Host.Contains('.');
+
+    private static void AddError(Dictionary<string, List<string>> errors, string key, string message)
+    {
+        if (!errors.TryGetValue(key, out var list))
+        {
+            list = [];
+            errors[key] = list;
+        }
+
+        list.Add(message);
+    }
+
+    private static Dictionary<string, string[]> SingleError(string key, string message) =>
+        new() { [key] = [message] };
+}

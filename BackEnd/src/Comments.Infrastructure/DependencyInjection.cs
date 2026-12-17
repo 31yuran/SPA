@@ -1,8 +1,10 @@
 using Comments.Application.Attachments;
 using Comments.Application.Captcha;
+using Comments.Application.Comments.Interfaces;
 using Comments.Infrastructure.Attachments;
 using Comments.Infrastructure.Captcha;
 using Comments.Infrastructure.Persistence;
+using Comments.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,7 +14,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        string connectionString)
+        string connectionString,
+        string uploadsDirectory = "uploads")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
@@ -25,6 +28,8 @@ public static class DependencyInjection
         services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
         services.AddSingleton<IImageAttachmentProcessor, ImageAttachmentProcessor>();
         services.AddSingleton<ITextAttachmentProcessor, TextAttachmentProcessor>();
+        services.AddSingleton<IAttachmentStorage>(_ => new LocalDiskAttachmentStorage(uploadsDirectory));
+        services.AddScoped<ICommentRepository, EfCommentRepository>();
 
         return services;
     }
