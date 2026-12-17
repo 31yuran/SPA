@@ -1,4 +1,6 @@
+using Comments.Application.Attachments;
 using Comments.Application.Captcha;
+using Comments.Infrastructure.Attachments;
 using Comments.Infrastructure.Captcha;
 using Comments.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +23,7 @@ public static class DependencyInjection
 
         services.AddMemoryCache();
         services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
+        services.AddSingleton<IImageAttachmentProcessor, ImageAttachmentProcessor>();
 
         return services;
     }
