@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddMemoryCache();
         services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
         services.AddSingleton<IImageAttachmentProcessor, ImageAttachmentProcessor>();
+        services.AddSingleton<ITextAttachmentProcessor, TextAttachmentProcessor>();
 
         return services;
     }
