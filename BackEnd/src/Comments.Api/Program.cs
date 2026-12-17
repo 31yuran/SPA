@@ -5,9 +5,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+var uploadsPath = builder.Configuration["Storage:UploadsPath"] ?? "uploads";
 
 builder.Services.AddApplication();
-builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddInfrastructure(connectionString, uploadsPath);
 
 var app = builder.Build();
 
