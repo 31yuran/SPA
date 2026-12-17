@@ -5,4 +5,7 @@
     <Project Path="src/Comments.Domain/Comments.Domain.csproj" />
     <Project Path="src/Comments.Infrastructure/Comments.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Comments.UnitTests/Comments.UnitTests.csproj" />
+  </Folder>
 </Solution>
