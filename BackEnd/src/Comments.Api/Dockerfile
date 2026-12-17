@@ -1,6 +1,7 @@
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core curl && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/uploads && chown -R $APP_UID:$APP_UID /app/uploads
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
