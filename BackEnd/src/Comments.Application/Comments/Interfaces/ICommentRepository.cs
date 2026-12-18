@@ -16,6 +16,10 @@ public interface ICommentRepository
         Guid id,
         CancellationToken cancellationToken = default);
 
+    Task<Comment?> GetByIdWithAuthorAsync(
+        Guid id,
+        CancellationToken cancellationToken = default);
+
     Task AddAsync(
         ClientIdentity author,
         Comment comment,
