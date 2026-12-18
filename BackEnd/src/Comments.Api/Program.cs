@@ -1,0 +1,86 @@
+using System.Text.Json.Serialization;
+using Comments.Api.Infrastructure;
+using Comments.Application;
+using Comments.Infrastructure;
+using Microsoft.AspNetCore.HttpOverrides;
+
+const string FrontendCorsPolicy = "FrontendCors";
+
+var builder = WebApplication.CreateBuilder(args);
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+var uploadsPath = builder.Configuration["Storage:UploadsPath"] ?? "uploads";
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+
+builder.Services.AddApplication();
+builder.Services.AddInfrastructure(connectionString, uploadsPath);
+
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(options =>
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(FrontendCorsPolicy, policy =>
+    {
+        if (allowedOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedOrigins)
+                .AllowAnyHeader()
+                .AllowAnyMethod();
+        }
+    });
+});
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+});
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseForwardedHeaders();
+
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+
+    var isSwaggerUi = app.Environment.IsDevelopment() &&
+        context.Request.Path.StartsWithSegments("/swagger");
+    if (!isSwaggerUi)
+    {
+        headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+    }
+
+    await next();
+});
+
+app.UseCors(FrontendCorsPolicy);
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:AutoMigrate"))
+{
+    await app.Services.ApplyDatabaseMigrationsAsync();
+}
+
+app.MapControllers();
+app.MapGet("/", () => "Comments API");
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
+app.Run();
