@@ -1,5 +1,6 @@
 using Comments.Api.Contracts;
 using Comments.Application.Comments.Contracts;
+using Comments.Application.Comments.Interfaces;
 using Comments.Application.Comments.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -7,8 +8,24 @@ namespace Comments.Api.Controllers;
 
 [ApiController]
 [Route("api/comments")]
-public class CommentsController(ICommentService commentService) : ControllerBase
+public class CommentsController(ICommentService commentService, ICommentSearchService searchService) : ControllerBase
 {
+    [HttpGet("search")]
+    [ProducesResponseType(typeof(IReadOnlyList<CommentSearchHitDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<CommentSearchHitDto>>> Search(
+        [FromQuery] string q = "",
+        [FromQuery] int limit = 20,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            return Ok(Array.Empty<CommentSearchHitDto>());
+        }
+
+        var hits = await searchService.SearchAsync(q.Trim(), Math.Clamp(limit, 1, 50), cancellationToken);
+        return Ok(hits);
+    }
+
     [HttpGet]
     [ProducesResponseType(typeof(PagedResult<CommentDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<CommentDto>>> GetComments(

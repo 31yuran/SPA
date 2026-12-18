@@ -35,7 +35,7 @@ public class CommentCreatedEventsTests
         var rootId = Guid.CreateVersion7();
 
         await publisher.PublishAsync(
-            new CommentCreatedEvent(commentId, parentId, rootId, "Alice", "alice@example.com"));
+            new CommentCreatedEvent(commentId, parentId, rootId, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
 
         Assert.Equal(1, cache.InvalidateCalls);
         var job = Assert.Single(queue.Jobs);
@@ -52,7 +52,7 @@ public class CommentCreatedEventsTests
         var handler = new EnqueueCommentPostProcessHandler(queue);
 
         await handler.HandleAsync(
-            new CommentCreatedEvent(Guid.CreateVersion7(), null, null, "Alice", "alice@example.com"));
+            new CommentCreatedEvent(Guid.CreateVersion7(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
 
         Assert.Empty(queue.Jobs);
     }

@@ -694,6 +694,36 @@ body {
   color: #1f2937;
 }
 
+.search-section {
+ background-color: #fef08a;
+  padding: 0 2px;
+   border-radius: 2px;
+}
+
+.search-hit {
+ background-color: #fef08a;
+  padding: 0 2px;
+   border-radius: 2px;
+}
+
+.search-results-list {
+ background-color: #fef08a;
+  padding: 0 2px;
+   border-radius: 2px;
+}
+
+.search-bar {
+ background-color: #fef08a;
+  padding: 0 2px;
+   border-radius: 2px;
+}
+
+mark {
+ background-color: #fef08a;
+  padding: 0 2px;
+   border-radius: 2px;
+}
+
 @keyframes lightboxFadeIn {
   from {
     opacity: 0;

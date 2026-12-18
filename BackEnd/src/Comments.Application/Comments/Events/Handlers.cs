@@ -42,4 +42,20 @@ namespace Comments.Application.Comments.Events
                 domainEvent.AuthorUserName,
                 cancellationToken);
     }
+
+    public class IndexCommentInElasticsearchHandler(
+        ICommentSearchService searchService) : IEventHandler<CommentCreatedEvent>
+    {
+        public Task HandleAsync(CommentCreatedEvent domainEvent, CancellationToken cancellationToken = default) =>
+            searchService.IndexAsync(
+                domainEvent.CommentId,
+                domainEvent.ParentId,
+                domainEvent.RootId,
+                domainEvent.AuthorUserName,
+                domainEvent.AuthorEmail,
+                domainEvent.SanitizedHtml,
+                domainEvent.CreatedAt,
+                cancellationToken);
+    }
+
 }

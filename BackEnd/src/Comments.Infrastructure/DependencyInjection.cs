@@ -7,6 +7,7 @@ using Comments.Infrastructure.Captcha;
 using Comments.Infrastructure.DB;
 using Comments.Infrastructure.DB.Repositories;
 using Comments.Infrastructure.Queue;
+using Comments.Infrastructure.Search;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
@@ -19,7 +20,8 @@ public static class DependencyInjection
         this IServiceCollection services,
         string connectionString,
         string uploadsDirectory = "uploads",
-        string? redisConnectionString = null)
+        string? redisConnectionString = null,
+        string? elasticsearchUrl = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
@@ -43,7 +45,18 @@ public static class DependencyInjection
             services.AddSingleton<ICaptchaStore, MemoryCaptchaStore>();
         }
 
-        services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
+        if (!string.IsNullOrWhiteSpace(elasticsearchUrl))
+        {
+            services.AddHttpClient<ICommentSearchService, ElasticsearchCommentSearchService>(client =>
+            {
+                client.BaseAddress = new Uri(elasticsearchUrl);
+                client.Timeout = TimeSpan.FromSeconds(5);
+            });
+        }
+        else
+        {
+            services.AddSingleton<ICommentSearchService, NoOpCommentSearchService>();
+        }
 
         services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
         services.AddSingleton<IImageAttachmentProcessor, ImageAttachmentProcessor>();
