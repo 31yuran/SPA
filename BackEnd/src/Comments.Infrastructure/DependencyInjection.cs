@@ -2,6 +2,7 @@ using Comments.Application.Attachments;
 using Comments.Application.Captcha;
 using Comments.Application.Comments.Interfaces;
 using Comments.Infrastructure.Attachments;
+using Comments.Infrastructure.Caching;
 using Comments.Infrastructure.Captcha;
 using Comments.Infrastructure.DB;
 using Comments.Infrastructure.DB.Repositories;
@@ -26,6 +27,8 @@ public static class DependencyInjection
                 npgsql => npgsql.MigrationsAssembly(typeof(CommentsDbContext).Assembly.FullName)));
 
         services.AddMemoryCache();
+        services.AddSingleton<ICommentsCache, MemoryCommentsCache>();
+
         services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
         services.AddSingleton<IImageAttachmentProcessor, ImageAttachmentProcessor>();
         services.AddSingleton<ITextAttachmentProcessor, TextAttachmentProcessor>();

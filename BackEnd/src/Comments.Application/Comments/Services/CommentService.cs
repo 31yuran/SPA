@@ -15,7 +15,8 @@ public class CommentService(
     IImageAttachmentProcessor imageProcessor,
     ITextAttachmentProcessor textProcessor,
     IAttachmentStorage attachmentStorage,
-    ICommentPostProcessQueue postProcessQueue) : ICommentService
+    ICommentPostProcessQueue postProcessQueue,
+    ICommentsCache commentsCache) : ICommentService
 {
     public const int DefaultPageSize = 25;
     public const int MaxPageSize = 100;
@@ -30,21 +31,16 @@ public class CommentService(
         string OriginalFileName,
         long SizeBytes);
 
-    public Task<PagedResult<CommentThreadDto>> GetCommentsAsync(
-        CommentSortField sortBy,
-        SortDirection sortDir,
-        int page,
-        int pageSize,
+    public Task<PagedResult<CommentDto>> GetCommentsAsync(
+        CommentSortField sortBy, SortDirection sortDir, int page, int pageSize,
         CancellationToken cancellationToken = default)
     {
         var normalizedPage = page < 1 ? 1 : page;
         var normalizedPageSize = pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
 
-        return commentRepository.GetPagedThreadsAsync(
-            sortBy,
-            sortDir,
-            normalizedPage,
-            normalizedPageSize,
+        return commentsCache.GetOrCreateAsync(sortBy, sortDir,
+            normalizedPage, normalizedPageSize,
+            (ct) => commentRepository.GetPageAsync(sortBy, sortDir, normalizedPage, normalizedPageSize, ct),
             cancellationToken);
     }
 
@@ -98,10 +94,7 @@ public class CommentService(
             preparedAttachment = attachment;
         }
 
-        var author = ClientIdentity.Create(
-            command.UserName,
-            command.Email,
-            command.HomePage,
+        var author = ClientIdentity.Create(command.UserName, command.Email, command.HomePage,
             string.IsNullOrWhiteSpace(command.IpAddress) ? "unknown" : command.IpAddress,
             string.IsNullOrWhiteSpace(command.UserAgent) ? "unknown" : command.UserAgent);
 
@@ -141,6 +134,7 @@ public class CommentService(
             }
 
             await commentRepository.AddAsync(author, comment, cancellationToken);
+            commentsCache.Invalidate();
 
             if (comment.ParentId.HasValue)
             {
@@ -175,7 +169,7 @@ public class CommentService(
                 domainAttachment.Height,
                 $"/api/attachments/{domainAttachment.Id}");
 
-        var dto = new CommentThreadDto(
+        var dto = new CommentDto(
             comment.Id,
             comment.ParentId,
             comment.RootId,

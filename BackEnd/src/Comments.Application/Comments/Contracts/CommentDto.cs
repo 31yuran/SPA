@@ -1,6 +1,6 @@
 namespace Comments.Application.Comments.Contracts;
 
-public record CommentThreadDto(
+public record CommentDto(
     Guid Id,
     Guid? ParentId,
     Guid? RootId,
@@ -11,4 +11,4 @@ public record CommentThreadDto(
     int Depth,
     DateTime CreatedAt,
     AttachmentDto? Attachment,
-    IReadOnlyList<CommentThreadDto> Replies);
+    IReadOnlyList<CommentDto> Replies);

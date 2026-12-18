@@ -108,7 +108,7 @@ namespace Comments.UnitTests.Queue
             public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default) =>
                 Task.FromResult(id == parentComment.Id ? parentComment : null);
 
-            public Task<PagedResult<CommentThreadDto>> GetPagedThreadsAsync(CommentSortField sortBy, SortDirection sortDir, int page, int pageSize, CancellationToken cancellationToken = default) =>
+            public Task<PagedResult<CommentDto>> GetPageAsync(CommentSortField sortBy, SortDirection sortDir, int page, int pageSize, CancellationToken cancellationToken = default) =>
                 throw new NotImplementedException();
 
             public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>

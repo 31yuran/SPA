@@ -3,10 +3,10 @@ namespace Comments.Application.Comments.Contracts;
 public record CreateCommentResult(
     bool Succeeded,
     bool ParentNotFound,
-    CommentThreadDto? Comment,
+    CommentDto? Comment,
     IReadOnlyDictionary<string, string[]> Errors)
 {
-    public static CreateCommentResult Success(CommentThreadDto comment) =>
+    public static CreateCommentResult Success(CommentDto comment) =>
         new(true, false, comment, new Dictionary<string, string[]>());
 
     public static CreateCommentResult NotFoundParent(Guid parentId) =>

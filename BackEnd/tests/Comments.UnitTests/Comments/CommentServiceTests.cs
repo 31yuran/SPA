@@ -168,17 +168,45 @@ public class CommentServiceTests
         Assert.Equal(CommentService.MaxPageSize, repository.LastPageSize);
     }
 
+    [Fact]
+    public async Task CreateAsync_InvalidatesCache_WhenCommentSaved()
+    {
+        var cache = new FakeCommentsCache();
+        var service = CreateService(new FakeCommentRepository(), new FakeCaptchaService(true), new FakeAttachmentStorage(), cache);
+
+        var result = await service.CreateAsync(CreateValidCommand());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, cache.InvalidateCalls);
+    }
+
+    [Fact]
+    public async Task CreateAsync_DoesNotInvalidateCache_WhenValidationFails()
+    {
+        var cache = new FakeCommentsCache();
+        var service = CreateService(new FakeCommentRepository(), new FakeCaptchaService(false), new FakeAttachmentStorage(), cache);
+
+        var result = await service.CreateAsync(CreateValidCommand());
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(0, cache.InvalidateCalls);
+    }
+
+
     private static CommentService CreateService(
         FakeCommentRepository repository,
         FakeCaptchaService captchaService,
-        FakeAttachmentStorage storage) =>
+        FakeAttachmentStorage storage,
+        FakeCommentsCache? commentsCache = null) =>
         new(
             repository,
             captchaService,
             new XhtmlCommentValidator(),
             new ImageAttachmentProcessor(),
             new TextAttachmentProcessor(),
-            storage, new FakeCommentPostProcessQueue());
+            storage,
+            new FakeCommentPostProcessQueue(),
+            commentsCache ?? new FakeCommentsCache());
 
     private static CreateCommentCommand CreateValidCommand() =>
         new(
@@ -237,7 +265,7 @@ public class CommentServiceTests
         public int LastPage { get; private set; }
         public int LastPageSize { get; private set; }
 
-        public Task<PagedResult<CommentThreadDto>> GetPagedThreadsAsync(
+        public Task<PagedResult<CommentDto>> GetPageAsync(
             CommentSortField sortBy,
             SortDirection sortDir,
             int page,
@@ -246,7 +274,7 @@ public class CommentServiceTests
         {
             LastPage = page;
             LastPageSize = pageSize;
-            return Task.FromResult(new PagedResult<CommentThreadDto>([], page, pageSize, 0, 0));
+            return Task.FromResult(new PagedResult<CommentDto>([], page, pageSize, 0, 0));
         }
 
         public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
@@ -299,5 +327,26 @@ public class CommentServiceTests
         {
             _isCompleted = true;
         }
+    }
+
+    private class FakeCommentsCache : ICommentsCache
+    {
+        public int InvalidateCalls { get; private set; }
+
+        public Task<PagedResult<CommentDto>> GetOrCreateAsync(CommentSortField sortBy, SortDirection sortDir, int page, int pageSize, Func<CancellationToken, Task<PagedResult<CommentDto>>> func, CancellationToken cancellationToken = default)
+        {
+            throw new NotImplementedException();
+        }
+
+        public Task<PagedResult<CommentDto>> GetOrCreateThreadsAsync(
+            CommentSortField sortBy,
+            SortDirection sortDir,
+            int page,
+            int pageSize,
+            Func<CancellationToken, Task<PagedResult<CommentDto>>> factory,
+            CancellationToken cancellationToken = default) =>
+            factory(cancellationToken);
+
+        public void Invalidate() => InvalidateCalls++;
     }
 }

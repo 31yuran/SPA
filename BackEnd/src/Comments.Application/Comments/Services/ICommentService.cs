@@ -4,7 +4,7 @@ namespace Comments.Application.Comments.Services;
 
 public interface ICommentService
 {
-    Task<PagedResult<CommentThreadDto>> GetCommentsAsync(
+    Task<PagedResult<CommentDto>> GetCommentsAsync(
         CommentSortField sortBy,
         SortDirection sortDir,
         int page,

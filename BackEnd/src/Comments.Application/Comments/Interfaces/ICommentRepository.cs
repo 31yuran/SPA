@@ -5,7 +5,7 @@ namespace Comments.Application.Comments.Interfaces;
 
 public interface ICommentRepository
 {
-    Task<PagedResult<CommentThreadDto>> GetPagedThreadsAsync(
+    Task<PagedResult<CommentDto>> GetPageAsync(
         CommentSortField sortBy,
         SortDirection sortDir,
         int page,
