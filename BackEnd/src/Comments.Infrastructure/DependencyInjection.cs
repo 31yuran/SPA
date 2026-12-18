@@ -9,6 +9,7 @@ using Comments.Infrastructure.DB.Repositories;
 using Comments.Infrastructure.Queue;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 
 namespace Comments.Infrastructure;
 
@@ -17,7 +18,8 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         string connectionString,
-        string uploadsDirectory = "uploads")
+        string uploadsDirectory = "uploads",
+        string? redisConnectionString = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
@@ -27,7 +29,21 @@ public static class DependencyInjection
                 npgsql => npgsql.MigrationsAssembly(typeof(CommentsDbContext).Assembly.FullName)));
 
         services.AddMemoryCache();
-        services.AddSingleton<ICommentsCache, MemoryCommentsCache>();
+        if (!string.IsNullOrWhiteSpace(redisConnectionString))
+        {
+            services.AddSingleton<IConnectionMultiplexer>(_ =>
+                ConnectionMultiplexer.Connect(redisConnectionString));
+
+            services.AddSingleton<ICommentsCache, RedisCommentsCache>();
+            services.AddSingleton<ICaptchaStore, RedisCaptchaStore>();
+        }
+        else
+        {
+            services.AddSingleton<ICommentsCache, MemoryCommentsCache>();
+            services.AddSingleton<ICaptchaStore, MemoryCaptchaStore>();
+        }
+
+        services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
 
         services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
         services.AddSingleton<IImageAttachmentProcessor, ImageAttachmentProcessor>();

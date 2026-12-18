@@ -11,7 +11,7 @@ using SixLabors.ImageSharp.Processing;
 
 namespace Comments.Infrastructure.Captcha;
 
-public class ImageSharpCaptchaService(IMemoryCache cache) : ICaptchaService
+public class ImageSharpCaptchaService(ICaptchaStore store) : ICaptchaService
 {
     private const int ImageWidth = 180;
     private const int ImageHeight = 60;
@@ -36,10 +36,7 @@ public class ImageSharpCaptchaService(IMemoryCache cache) : ICaptchaService
         var captchaId = Guid.CreateVersion7();
         var expiresAtUtc = DateTime.UtcNow.Add(CaptchaTtl);
 
-        cache.Set(BuildCacheKey(captchaId), code, new MemoryCacheEntryOptions
-        {
-            AbsoluteExpiration = expiresAtUtc
-        });
+        store.Save(captchaId, code, expiresAtUtc);
 
         var imageBytes = RenderImage(code);
         var imageBase64 = $"data:image/png;base64,{Convert.ToBase64String(imageBytes)}";
@@ -54,20 +51,9 @@ public class ImageSharpCaptchaService(IMemoryCache cache) : ICaptchaService
             return false;
         }
 
-        string? expectedCode;
-        var cacheKey = BuildCacheKey(captchaId);
-
-        lock (_consumeLock)
-        {
-            if (!cache.TryGetValue(cacheKey, out expectedCode))
-            {
-                return false;
-            }
-
-            cache.Remove(cacheKey);
-        }
-
-        return string.Equals(expectedCode, userInput.Trim(), StringComparison.OrdinalIgnoreCase);
+        var expectedCode = store.Take(captchaId);
+        return expectedCode is not null &&
+               string.Equals(expectedCode, userInput.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static string BuildCacheKey(Guid captchaId) => $"captcha:{captchaId:N}";

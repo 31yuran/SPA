@@ -32,6 +32,18 @@ services:
       - "${PGADMIN_PORT:-5050}:80"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
+      
+  redis:
+    image: redis:7-alpine
+    container_name: spa-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries:  
 
   api:
     build:
@@ -42,6 +54,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    redis:
+        condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: 8080
@@ -50,6 +64,7 @@ services:
       Storage__UploadsPath: /app/uploads
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:5173}
       Cors__AllowedOrigins__1: http://localhost:${FRONTEND_PORT:-3000}
+      ConnectionStrings__Redis: redis:6379
     ports:
       - "${API_PORT:-8080}:8080"
     volumes:

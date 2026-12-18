@@ -10,7 +10,7 @@ public class ImageSharpCaptchaServiceTests
     public void Generate_ProducesValidPngImageAndStoresCodeInCache()
     {
         using var cache = new MemoryCache(new MemoryCacheOptions());
-        var service = new ImageSharpCaptchaService(cache);
+        var service = new ImageSharpCaptchaService(new MemoryCaptchaStore(cache));
 
         var challenge = service.Generate();
 
@@ -34,7 +34,7 @@ public class ImageSharpCaptchaServiceTests
     public void ValidateAndConsume_MatchesCaseInsensitivelyAndIsOneTimeUse()
     {
         using var cache = new MemoryCache(new MemoryCacheOptions());
-        var service = new ImageSharpCaptchaService(cache);
+        var service = new ImageSharpCaptchaService(new MemoryCaptchaStore(cache));
 
         var challenge = service.Generate();
         var storedCode = cache.Get<string>($"captcha:{challenge.CaptchaId:N}")!;
@@ -50,7 +50,7 @@ public class ImageSharpCaptchaServiceTests
     public void ValidateAndConsume_ConsumesEntryEvenOnWrongCode()
     {
         using var cache = new MemoryCache(new MemoryCacheOptions());
-        var service = new ImageSharpCaptchaService(cache);
+        var service = new ImageSharpCaptchaService(new MemoryCaptchaStore(cache));
 
         var challenge = service.Generate();
         var storedCode = cache.Get<string>($"captcha:{challenge.CaptchaId:N}")!;
@@ -66,7 +66,7 @@ public class ImageSharpCaptchaServiceTests
     public void ValidateAndConsume_RejectsEmptyOrUnknownIds()
     {
         using var cache = new MemoryCache(new MemoryCacheOptions());
-        var service = new ImageSharpCaptchaService(cache);
+        var service = new ImageSharpCaptchaService(new MemoryCaptchaStore(cache));
 
         Assert.False(service.ValidateAndConsume(Guid.Empty, "ABC123"));
         Assert.False(service.ValidateAndConsume(Guid.CreateVersion7(), "ABC123"));
