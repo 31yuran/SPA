@@ -26,3 +26,10 @@ export function sanitizeCommentHtml(html: string): string {
     ALLOWED_URI_REGEXP: /^https?:\/\//i,
   })
 }
+
+export function sanitizeSearchHighlight(html: string): string {
+  return DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: ['mark'],
+    ALLOWED_ATTR: [],
+  })
+}

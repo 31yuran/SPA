@@ -14,11 +14,12 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
 
 var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
+var elasticsearchUrl = builder.Configuration["Elasticsearch:Url"];
 var uploadsPath = builder.Configuration["Storage:UploadsPath"] ?? "uploads";
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 
 builder.Services.AddApplication();
-builder.Services.AddInfrastructure(connectionString, uploadsPath, redisConnectionString);
+builder.Services.AddInfrastructure(connectionString, uploadsPath, redisConnectionString, elasticsearchUrl);
 
 builder.Services
     .AddControllers()

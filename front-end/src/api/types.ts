@@ -69,3 +69,14 @@ export interface ProblemDetailsResponse {
   status?: number
   errors?: Record<string, string[]>
 }
+
+export interface CommentSearchHitDto {
+  commentId: string
+  parentId: string | null
+  rootId: string | null
+  userName: string
+  email: string
+  highlightedText: string
+  createdAt: string
+}
+

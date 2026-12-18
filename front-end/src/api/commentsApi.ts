@@ -1,5 +1,6 @@
 import type {
   CaptchaChallenge,
+  CommentSearchHitDto,
   CommentThreadDto,
   CreateCommentInput,
   FetchCommentsParams,
@@ -124,3 +125,19 @@ export async function fetchTextAttachment(
 
   return response.text()
 }
+
+export function searchComments(
+  query: string,
+  limit = 20,
+  signal?: AbortSignal,
+): Promise<CommentSearchHitDto[]> {
+  const params = new URLSearchParams({
+    q: query,
+    limit: String(limit),
+  })
+
+  return requestJson<CommentSearchHitDto[]>(`/api/comments/search?${params}`, {
+    signal,
+  })
+}
+

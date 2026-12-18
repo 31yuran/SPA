@@ -143,7 +143,9 @@ public class CommentService(
                     comment.ParentId,
                     comment.RootId,
                     author.UserName,
-                    author.Email),
+                    author.Email,
+                    comment.SanitizedHtml,
+                    comment.CreatedAt),
                 cancellationToken);
         }
         catch

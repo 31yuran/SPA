@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
-import { fetchComments } from './api/commentsApi'
+import { fetchComments, searchComments } from './api/commentsApi'
 import type {
   AttachmentDto,
+  CommentSearchHitDto,
   CommentSortField,
   CommentThreadDto,
   PagedResult,
@@ -12,6 +13,7 @@ import { AttachmentModal } from './components/AttachmentModal'
 import { CommentForm } from './components/CommentForm'
 import { CommentNode } from './components/CommentNode'
 import { CommentsTable } from './components/CommentsTable'
+import { sanitizeSearchHighlight } from './utils/sanitizeHtml'
 
 const PAGE_SIZE = 25
 
@@ -37,6 +39,11 @@ function App() {
 
   const [newCommentsCount, setNewCommentsCount] = useState(0)
   const ownCreatedIdsRef = useRef<Set<string>>(new Set())
+
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<CommentSearchHitDto[]>([])
+  const [isSearching, setIsSearching] = useState(false)
+
 
 
   const requestKey = `${sortBy}:${sortDir}:${page}:${reloadKey}`
@@ -132,6 +139,35 @@ function App() {
     }
   }, [])
 
+    useEffect(() => {
+    const trimmed = searchQuery.trim()
+    if (!trimmed) {
+      setSearchResults([])
+      setIsSearching(false)
+      return
+    }
+
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      setIsSearching(true)
+      searchComments(trimmed, 20, controller.signal)
+        .then((hits) => {
+          setSearchResults(hits)
+          setIsSearching(false)
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setIsSearching(false)
+          }
+        })
+    }, 350)
+
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [searchQuery])
+
 
   return (
     <main className="container">
@@ -157,6 +193,53 @@ function App() {
           </button>
         </div>
       )}
+
+      <section className="search-section" aria-label="Поиск по комментариям">
+        <div className="search-bar">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Поиск по тексту, имени или email..."
+            aria-label="Поиск по комментариям"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="retry-button"
+              onClick={() => setSearchQuery('')}
+            >
+              Очистить
+            </button>
+          )}
+        </div>
+
+        {searchQuery.trim() && (
+          <div className="search-results">
+            {isSearching ? (
+              <p>Поиск...</p>
+            ) : searchResults.length === 0 ? (
+              <p>Ничего не найдено.</p>
+            ) : (
+              <ul className="search-results-list">
+                {searchResults.map((hit) => (
+                  <li key={hit.commentId} className="search-hit">
+                    <div className="search-hit-meta">
+                      <strong>{hit.userName}</strong> ({hit.email})
+                    </div>
+                    <div
+                      className="search-hit-text"
+                      dangerouslySetInnerHTML={{
+                        __html: sanitizeSearchHighlight(hit.highlightedText),
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
 
       <CommentsTable
         items={data.items}
