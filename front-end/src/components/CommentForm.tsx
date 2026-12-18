@@ -18,7 +18,7 @@ import {
 interface CommentFormProps {
   replyTarget: CommentThreadDto | null
   onCancelReply: () => void
-  onCommentCreated: () => void
+  onCommentCreated: (createdCommentId: string) => void
 }
 
 function escapeAttribute(value: string): string {
@@ -216,7 +216,7 @@ export function CommentForm({
     setIsSubmitting(true)
 
     try {
-      await createComment({
+      const created = await createComment({
         userName: userName.trim(),
         email: email.trim(),
         homePage: homePage.trim() || undefined,
@@ -236,7 +236,7 @@ export function CommentForm({
       setPreviewHtml(null)
       setIsLinkDialogOpen(false)
       onCancelReply()
-      onCommentCreated()
+      onCommentCreated(created.id)
       refreshCaptcha()
     } catch (err: unknown) {
       if (err instanceof ApiRequestError) {

@@ -30,4 +30,16 @@ namespace Comments.Application.Comments.Events
                     domainEvent.AuthorUserName, domainEvent.AuthorEmail), cancellationToken);
         }
     }
+
+    public class BroadcastCommentRealtimeHandler(
+        ICommentRealtimeNotifier realtimeNotifier) : IEventHandler<CommentCreatedEvent>
+    {
+        public Task HandleAsync(CommentCreatedEvent domainEvent, CancellationToken cancellationToken = default) =>
+            realtimeNotifier.NotifyCommentCreatedAsync(
+                domainEvent.CommentId,
+                domainEvent.ParentId,
+                domainEvent.RootId,
+                domainEvent.AuthorUserName,
+                cancellationToken);
+    }
 }

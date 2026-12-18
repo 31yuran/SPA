@@ -1,8 +1,10 @@
-using System.Text.Json.Serialization;
+using Comments.Api.Hubs;
 using Comments.Api.Infrastructure;
 using Comments.Application;
+using Comments.Application.Comments.Interfaces;
 using Comments.Infrastructure;
 using Microsoft.AspNetCore.HttpOverrides;
+using System.Text.Json.Serialization;
 
 const string FrontendCorsPolicy = "FrontendCors";
 
@@ -26,6 +28,9 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
+builder.Services.AddSignalR();
+builder.Services.AddScoped<ICommentRealtimeNotifier, SignalRCommentRealtimeNotifier>();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(FrontendCorsPolicy, policy =>
@@ -34,7 +39,8 @@ builder.Services.AddCors(options =>
         {
             policy.WithOrigins(allowedOrigins)
                 .AllowAnyHeader()
-                .AllowAnyMethod();
+                .AllowAnyMethod()
+                .AllowCredentials();
         }
     });
 });
@@ -82,5 +88,6 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Databas
 app.MapControllers();
 app.MapGet("/", () => "Comments API");
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapHub<CommentsHub>("/hubs/comments");
 
 app.Run();

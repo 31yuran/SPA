@@ -15,6 +15,8 @@ public static class DependencyInjection
         services.AddScoped<IEventPublisher, ServiceProviderEventPublisher>();
         services.AddScoped<IEventHandler<CommentCreatedEvent>, InvalidateCommentsCacheHandler>();
         services.AddScoped<IEventHandler<CommentCreatedEvent>, EnqueueCommentPostProcessHandler>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, BroadcastCommentRealtimeHandler>();
+
 
         return services;
     }
