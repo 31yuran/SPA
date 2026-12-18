@@ -83,8 +83,7 @@ SPA/
    ```
    - На Windows PowerShell (прокси на локальный API `5059`):
      ```powershell
-     $env:VITE_API_PROXY_TARGET="http://localhost:5059"
-     npm run dev
+     npm run dev:5059
      ```
    - Приложение откроется на `http://localhost:5173`.
 
