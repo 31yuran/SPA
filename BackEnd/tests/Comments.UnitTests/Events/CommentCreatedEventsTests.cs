@@ -21,6 +21,11 @@ public class CommentCreatedEventsTests
         services.AddScoped<IEventHandler<CommentCreatedEvent>, InvalidateCommentsCacheHandler>();
         services.AddScoped<IEventHandler<CommentCreatedEvent>, EnqueueCommentPostProcessHandler>();
 
+        var realtime = new RecordingRealtimeNotifier();
+        services.AddScoped<ICommentRealtimeNotifier>(_ => realtime);
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, BroadcastCommentRealtimeHandler>();
+
+
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var publisher = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
@@ -82,5 +87,23 @@ public class CommentCreatedEventsTests
             throw new NotImplementedException();
 
         public void Complete() => throw new NotImplementedException();
+    }
+
+    private record SentRealtimeEvent(Guid CommentId, Guid? ParentId, Guid? RootId, string AuthorUserName);
+
+    private class RecordingRealtimeNotifier : ICommentRealtimeNotifier
+    {
+        public List<SentRealtimeEvent> Notifications { get; } = [];
+
+        public Task NotifyCommentCreatedAsync(
+            Guid commentId,
+            Guid? parentId,
+            Guid? rootId,
+            string authorUserName,
+            CancellationToken cancellationToken = default)
+        {
+            Notifications.Add(new SentRealtimeEvent(commentId, parentId, rootId, authorUserName));
+            return Task.CompletedTask;
+        }
     }
 }

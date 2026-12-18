@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { fetchComments } from './api/commentsApi'
 import type {
   AttachmentDto,
@@ -28,12 +29,15 @@ function App() {
   const [page, setPage] = useState(1)
   const [reloadKey, setReloadKey] = useState(0)
   const [replyTarget, setReplyTarget] = useState<CommentThreadDto | null>(null)
-  const [activeAttachment, setActiveAttachment] =
-    useState<AttachmentDto | null>(null)
+  const [activeAttachment, setActiveAttachment] = useState<AttachmentDto | null>(null)
 
   const [data, setData] = useState<PagedResult<CommentThreadDto>>(EMPTY_RESULT)
   const [settledKey, setSettledKey] = useState('')
   const [error, setError] = useState<string | null>(null)
+
+  const [newCommentsCount, setNewCommentsCount] = useState(0)
+  const ownCreatedIdsRef = useRef<Set<string>>(new Set())
+
 
   const requestKey = `${sortBy}:${sortDir}:${page}:${reloadKey}`
   const isLoading = settledKey !== requestKey
@@ -88,10 +92,46 @@ function App() {
     })
   }, [])
 
-  const handleCommentCreated = useCallback(() => {
+  const handleCommentCreated = useCallback((createdCommentId: string) => {
+    ownCreatedIdsRef.current.add(createdCommentId)
+    setNewCommentsCount(0)
     setPage(1)
     setReloadKey((k) => k + 1)
   }, [])
+
+  const handleShowNewComments = useCallback(() => {
+    setNewCommentsCount(0)
+    setPage(1)
+    setReloadKey((k) => k + 1)
+  }, [])
+
+  useEffect(() => {
+    const connection = new HubConnectionBuilder()
+      .withUrl('/hubs/comments')
+      .withAutomaticReconnect()
+      .configureLogging(LogLevel.Warning)
+      .build()
+
+    connection.on(
+      'CommentCreated',
+      (payload: { commentId: string; authorUserName: string }) => {
+        if (ownCreatedIdsRef.current.delete(payload.commentId)) {
+          return
+        }
+        setNewCommentsCount((count) => count + 1)
+      },
+    )
+
+    void connection.start().catch(() => {
+      // Игнорируем отмену подключения при размонтировании в React StrictMode
+    })
+
+    return () => {
+      connection.off('CommentCreated')
+      void connection.stop()
+    }
+  }, [])
+
 
   return (
     <main className="container">
@@ -145,6 +185,21 @@ function App() {
             ))}
           </div>
         </section>
+      )}
+
+        {newCommentsCount > 0 && (
+        <div className="realtime-banner" role="status">
+          <span>
+            Появились новые комментарии ({newCommentsCount})
+          </span>
+          <button
+            type="button"
+            className="retry-button"
+            onClick={handleShowNewComments}
+          >
+            Показать
+          </button>
+        </div>
       )}
 
       <AttachmentModal
