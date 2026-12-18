@@ -1,0 +1,9 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace Comments.Application.Comments.Events
+{
+    public record CommentCreatedEvent(Guid CommentId, Guid? ParentId
+        , Guid? RootId, string AuthorUserName, string AuthorEmail);
+}

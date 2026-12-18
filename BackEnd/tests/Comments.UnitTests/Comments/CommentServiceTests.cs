@@ -1,6 +1,7 @@
 using Comments.Application.Attachments;
 using Comments.Application.Captcha;
 using Comments.Application.Comments.Contracts;
+using Comments.Application.Comments.Events;
 using Comments.Application.Comments.Interfaces;
 using Comments.Application.Comments.Services;
 using Comments.Application.Security;
@@ -205,8 +206,8 @@ public class CommentServiceTests
             new ImageAttachmentProcessor(),
             new TextAttachmentProcessor(),
             storage,
-            new FakeCommentPostProcessQueue(),
-            commentsCache ?? new FakeCommentsCache());
+            commentsCache ?? new FakeCommentsCache(),
+            new FakeEventPublisher());
 
     private static CreateCommentCommand CreateValidCommand() =>
         new(
@@ -333,9 +334,13 @@ public class CommentServiceTests
     {
         public int InvalidateCalls { get; private set; }
 
-        public Task<PagedResult<CommentDto>> GetOrCreateAsync(CommentSortField sortBy, SortDirection sortDir, int page, int pageSize, Func<CancellationToken, Task<PagedResult<CommentDto>>> func, CancellationToken cancellationToken = default)
+        public Task<PagedResult<CommentDto>> GetOrCreateAsync(
+            CommentSortField sortBy, SortDirection sortDir
+            , int page, int pageSize
+            , Func<CancellationToken, Task<PagedResult<CommentDto>>> func
+            , CancellationToken cancellationToken = default)
         {
-            throw new NotImplementedException();
+            return func(cancellationToken);
         }
 
         public Task<PagedResult<CommentDto>> GetOrCreateThreadsAsync(
@@ -349,4 +354,16 @@ public class CommentServiceTests
 
         public void Invalidate() => InvalidateCalls++;
     }
+
+    private class FakeEventPublisher : IEventPublisher
+    {
+        public List<object> PublishedEvents { get; } = [];
+
+        public Task PublishAsync<TEvent>(TEvent domainEvent, CancellationToken cancellationToken = default)
+        {
+            PublishedEvents.Add(domainEvent!);
+            return Task.CompletedTask;
+        }
+    }
+
 }
