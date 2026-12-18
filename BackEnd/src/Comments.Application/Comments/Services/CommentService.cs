@@ -1,10 +1,11 @@
-using MailAddress = System.Net.Mail.MailAddress;
 using Comments.Application.Attachments;
 using Comments.Application.Captcha;
 using Comments.Application.Comments.Contracts;
+using Comments.Application.Comments.Events;
 using Comments.Application.Comments.Interfaces;
 using Comments.Application.Security;
 using Comments.Domain.Entities;
+using MailAddress = System.Net.Mail.MailAddress;
 
 namespace Comments.Application.Comments.Services;
 
@@ -15,8 +16,8 @@ public class CommentService(
     IImageAttachmentProcessor imageProcessor,
     ITextAttachmentProcessor textProcessor,
     IAttachmentStorage attachmentStorage,
-    ICommentPostProcessQueue postProcessQueue,
-    ICommentsCache commentsCache) : ICommentService
+    ICommentsCache commentsCache,
+    IEventPublisher eventPublisher) : ICommentService
 {
     public const int DefaultPageSize = 25;
     public const int MaxPageSize = 100;
@@ -136,16 +137,14 @@ public class CommentService(
             await commentRepository.AddAsync(author, comment, cancellationToken);
             commentsCache.Invalidate();
 
-            if (comment.ParentId.HasValue)
-            {
-                await postProcessQueue.EnqueueAsync(
-                    new CommentPostProcessJob(
-                        comment.Id,
-                        comment.ParentId.Value,
-                        author.UserName,
-                        author.Email),
-                    cancellationToken);
-            }
+            await eventPublisher.PublishAsync(
+                new CommentCreatedEvent(
+                    comment.Id,
+                    comment.ParentId,
+                    comment.RootId,
+                    author.UserName,
+                    author.Email),
+                cancellationToken);
         }
         catch
         {
