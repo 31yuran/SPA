@@ -3,7 +3,7 @@ using Comments.Application.Comments.Interfaces;
 using Comments.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
-namespace Comments.Infrastructure.Persistence.Repositories;
+namespace Comments.Infrastructure.DB.Repositories;
 
 public class EfCommentRepository(CommentsDbContext dbContext) : ICommentRepository
 {
@@ -64,9 +64,13 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
     }
 
     public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-        dbContext.Comments
-            .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        dbContext.Comments.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+    public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return dbContext.Comments.AsNoTracking().Include(c => c.Author)
+             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+    }
 
     public async Task AddAsync(
         ClientIdentity author,

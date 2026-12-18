@@ -1,4 +1,3 @@
-using System.Text;
 using Comments.Application.Attachments;
 using Comments.Application.Captcha;
 using Comments.Application.Comments.Contracts;
@@ -8,6 +7,8 @@ using Comments.Application.Security;
 using Comments.Domain.Entities;
 using Comments.Domain.Enums;
 using Comments.Infrastructure.Attachments;
+using Microsoft.EntityFrameworkCore;
+using System.Text;
 
 namespace Comments.UnitTests.Comments;
 
@@ -177,7 +178,7 @@ public class CommentServiceTests
             new XhtmlCommentValidator(),
             new ImageAttachmentProcessor(),
             new TextAttachmentProcessor(),
-            storage);
+            storage, new FakeCommentPostProcessQueue());
 
     private static CreateCommentCommand CreateValidCommand() =>
         new(
@@ -265,5 +266,38 @@ public class CommentServiceTests
 
         public Task<AttachmentDownloadDto?> GetAttachmentByIdAsync(Guid attachmentId, CancellationToken cancellationToken = default) =>
             Task.FromResult<AttachmentDownloadDto?>(null);
+
+        public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default)=>
+            Task.FromResult(StoredComments.GetValueOrDefault(id));
+    }
+
+    private class FakeCommentPostProcessQueue: ICommentPostProcessQueue
+    {
+        private readonly Queue<CommentPostProcessJob> _jobs = new();
+        private bool _isCompleted;
+        public ValueTask EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default)
+        {
+            if (_isCompleted)
+            {
+                throw new InvalidOperationException("Queue is completed.");
+            }
+            _jobs.Enqueue(job);
+            return ValueTask.CompletedTask;
+        }
+        public async IAsyncEnumerable<CommentPostProcessJob> ReadAllAsync(CancellationToken cancellationToken)
+        {
+            while (_jobs.Count > 0 || !_isCompleted)
+            {
+                while (_jobs.Count > 0)
+                {
+                    yield return _jobs.Dequeue();
+                }
+                await Task.Delay(50, cancellationToken);
+            }
+        }
+        public void Complete()
+        {
+            _isCompleted = true;
+        }
     }
 }

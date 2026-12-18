@@ -14,7 +14,8 @@ public class CommentService(
     IXhtmlCommentValidator xhtmlValidator,
     IImageAttachmentProcessor imageProcessor,
     ITextAttachmentProcessor textProcessor,
-    IAttachmentStorage attachmentStorage) : ICommentService
+    IAttachmentStorage attachmentStorage,
+    ICommentPostProcessQueue postProcessQueue) : ICommentService
 {
     public const int DefaultPageSize = 25;
     public const int MaxPageSize = 100;
@@ -140,6 +141,17 @@ public class CommentService(
             }
 
             await commentRepository.AddAsync(author, comment, cancellationToken);
+
+            if (comment.ParentId.HasValue)
+            {
+                await postProcessQueue.EnqueueAsync(
+                    new CommentPostProcessJob(
+                        comment.Id,
+                        comment.ParentId.Value,
+                        author.UserName,
+                        author.Email),
+                    cancellationToken);
+            }
         }
         catch
         {
