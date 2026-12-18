@@ -2,7 +2,7 @@ using Comments.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace Comments.Infrastructure.Persistence.Configurations;
+namespace Comments.Infrastructure.DB.Configurations;
 
 public sealed class ClientIdentityConfiguration : IEntityTypeConfiguration<ClientIdentity>
 {

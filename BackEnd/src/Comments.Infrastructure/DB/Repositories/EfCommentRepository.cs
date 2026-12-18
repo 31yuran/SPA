@@ -3,11 +3,11 @@ using Comments.Application.Comments.Interfaces;
 using Comments.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
-namespace Comments.Infrastructure.Persistence.Repositories;
+namespace Comments.Infrastructure.DB.Repositories;
 
 public class EfCommentRepository(CommentsDbContext dbContext) : ICommentRepository
 {
-    public async Task<PagedResult<CommentThreadDto>> GetPagedThreadsAsync(
+    public async Task<PagedResult<CommentDto>> GetPageAsync(
         CommentSortField sortBy,
         SortDirection sortDir,
         int page,
@@ -23,7 +23,7 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
 
         if (totalCount == 0)
         {
-            return new PagedResult<CommentThreadDto>([], page, pageSize, 0, 0);
+            return new PagedResult<CommentDto>([], page, pageSize, 0, 0);
         }
 
         var orderedRoots = ApplySorting(rootQuery, sortBy, sortDir);
@@ -37,7 +37,7 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
 
         if (roots.Count == 0)
         {
-            return new PagedResult<CommentThreadDto>([], page, pageSize, totalCount, totalPages);
+            return new PagedResult<CommentDto>([], page, pageSize, totalCount, totalPages);
         }
 
         var rootIds = roots.Select(r => r.Id).ToList();
@@ -60,13 +60,17 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
             .Select(root => MapToThreadDto(root, repliesByParent))
             .ToList();
 
-        return new PagedResult<CommentThreadDto>(items, page, pageSize, totalCount, totalPages);
+        return new PagedResult<CommentDto>(items, page, pageSize, totalCount, totalPages);
     }
 
     public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-        dbContext.Comments
-            .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        dbContext.Comments.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+    public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return dbContext.Comments.AsNoTracking().Include(c => c.Author)
+             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+    }
 
     public async Task AddAsync(
         ClientIdentity author,
@@ -110,7 +114,7 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
             query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
     };
 
-    private static CommentThreadDto MapToThreadDto(
+    private static CommentDto MapToThreadDto(
         Comment comment,
         IReadOnlyDictionary<Guid, IReadOnlyList<Comment>> repliesByParent)
     {
@@ -130,7 +134,7 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
                 comment.Attachment.Height,
                 $"/api/attachments/{comment.Attachment.Id}");
 
-        return new CommentThreadDto(
+        return new CommentDto(
             comment.Id,
             comment.ParentId,
             comment.RootId,

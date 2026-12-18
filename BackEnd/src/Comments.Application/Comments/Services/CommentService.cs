@@ -1,10 +1,11 @@
-using MailAddress = System.Net.Mail.MailAddress;
 using Comments.Application.Attachments;
 using Comments.Application.Captcha;
 using Comments.Application.Comments.Contracts;
+using Comments.Application.Comments.Events;
 using Comments.Application.Comments.Interfaces;
 using Comments.Application.Security;
 using Comments.Domain.Entities;
+using MailAddress = System.Net.Mail.MailAddress;
 
 namespace Comments.Application.Comments.Services;
 
@@ -14,7 +15,9 @@ public class CommentService(
     IXhtmlCommentValidator xhtmlValidator,
     IImageAttachmentProcessor imageProcessor,
     ITextAttachmentProcessor textProcessor,
-    IAttachmentStorage attachmentStorage) : ICommentService
+    IAttachmentStorage attachmentStorage,
+    ICommentsCache commentsCache,
+    IEventPublisher eventPublisher) : ICommentService
 {
     public const int DefaultPageSize = 25;
     public const int MaxPageSize = 100;
@@ -29,21 +32,16 @@ public class CommentService(
         string OriginalFileName,
         long SizeBytes);
 
-    public Task<PagedResult<CommentThreadDto>> GetCommentsAsync(
-        CommentSortField sortBy,
-        SortDirection sortDir,
-        int page,
-        int pageSize,
+    public Task<PagedResult<CommentDto>> GetCommentsAsync(
+        CommentSortField sortBy, SortDirection sortDir, int page, int pageSize,
         CancellationToken cancellationToken = default)
     {
         var normalizedPage = page < 1 ? 1 : page;
         var normalizedPageSize = pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
 
-        return commentRepository.GetPagedThreadsAsync(
-            sortBy,
-            sortDir,
-            normalizedPage,
-            normalizedPageSize,
+        return commentsCache.GetOrCreateAsync(sortBy, sortDir,
+            normalizedPage, normalizedPageSize,
+            (ct) => commentRepository.GetPageAsync(sortBy, sortDir, normalizedPage, normalizedPageSize, ct),
             cancellationToken);
     }
 
@@ -97,10 +95,7 @@ public class CommentService(
             preparedAttachment = attachment;
         }
 
-        var author = ClientIdentity.Create(
-            command.UserName,
-            command.Email,
-            command.HomePage,
+        var author = ClientIdentity.Create(command.UserName, command.Email, command.HomePage,
             string.IsNullOrWhiteSpace(command.IpAddress) ? "unknown" : command.IpAddress,
             string.IsNullOrWhiteSpace(command.UserAgent) ? "unknown" : command.UserAgent);
 
@@ -140,6 +135,16 @@ public class CommentService(
             }
 
             await commentRepository.AddAsync(author, comment, cancellationToken);
+            commentsCache.Invalidate();
+
+            await eventPublisher.PublishAsync(
+                new CommentCreatedEvent(
+                    comment.Id,
+                    comment.ParentId,
+                    comment.RootId,
+                    author.UserName,
+                    author.Email),
+                cancellationToken);
         }
         catch
         {
@@ -163,7 +168,7 @@ public class CommentService(
                 domainAttachment.Height,
                 $"/api/attachments/{domainAttachment.Id}");
 
-        var dto = new CommentThreadDto(
+        var dto = new CommentDto(
             comment.Id,
             comment.ParentId,
             comment.RootId,

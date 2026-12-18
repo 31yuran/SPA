@@ -1,13 +1,15 @@
-using System.Text;
 using Comments.Application.Attachments;
 using Comments.Application.Captcha;
 using Comments.Application.Comments.Contracts;
+using Comments.Application.Comments.Events;
 using Comments.Application.Comments.Interfaces;
 using Comments.Application.Comments.Services;
 using Comments.Application.Security;
 using Comments.Domain.Entities;
 using Comments.Domain.Enums;
 using Comments.Infrastructure.Attachments;
+using Microsoft.EntityFrameworkCore;
+using System.Text;
 
 namespace Comments.UnitTests.Comments;
 
@@ -167,17 +169,45 @@ public class CommentServiceTests
         Assert.Equal(CommentService.MaxPageSize, repository.LastPageSize);
     }
 
+    [Fact]
+    public async Task CreateAsync_InvalidatesCache_WhenCommentSaved()
+    {
+        var cache = new FakeCommentsCache();
+        var service = CreateService(new FakeCommentRepository(), new FakeCaptchaService(true), new FakeAttachmentStorage(), cache);
+
+        var result = await service.CreateAsync(CreateValidCommand());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, cache.InvalidateCalls);
+    }
+
+    [Fact]
+    public async Task CreateAsync_DoesNotInvalidateCache_WhenValidationFails()
+    {
+        var cache = new FakeCommentsCache();
+        var service = CreateService(new FakeCommentRepository(), new FakeCaptchaService(false), new FakeAttachmentStorage(), cache);
+
+        var result = await service.CreateAsync(CreateValidCommand());
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(0, cache.InvalidateCalls);
+    }
+
+
     private static CommentService CreateService(
         FakeCommentRepository repository,
         FakeCaptchaService captchaService,
-        FakeAttachmentStorage storage) =>
+        FakeAttachmentStorage storage,
+        FakeCommentsCache? commentsCache = null) =>
         new(
             repository,
             captchaService,
             new XhtmlCommentValidator(),
             new ImageAttachmentProcessor(),
             new TextAttachmentProcessor(),
-            storage);
+            storage,
+            commentsCache ?? new FakeCommentsCache(),
+            new FakeEventPublisher());
 
     private static CreateCommentCommand CreateValidCommand() =>
         new(
@@ -236,7 +266,7 @@ public class CommentServiceTests
         public int LastPage { get; private set; }
         public int LastPageSize { get; private set; }
 
-        public Task<PagedResult<CommentThreadDto>> GetPagedThreadsAsync(
+        public Task<PagedResult<CommentDto>> GetPageAsync(
             CommentSortField sortBy,
             SortDirection sortDir,
             int page,
@@ -245,7 +275,7 @@ public class CommentServiceTests
         {
             LastPage = page;
             LastPageSize = pageSize;
-            return Task.FromResult(new PagedResult<CommentThreadDto>([], page, pageSize, 0, 0));
+            return Task.FromResult(new PagedResult<CommentDto>([], page, pageSize, 0, 0));
         }
 
         public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
@@ -265,5 +295,75 @@ public class CommentServiceTests
 
         public Task<AttachmentDownloadDto?> GetAttachmentByIdAsync(Guid attachmentId, CancellationToken cancellationToken = default) =>
             Task.FromResult<AttachmentDownloadDto?>(null);
+
+        public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default)=>
+            Task.FromResult(StoredComments.GetValueOrDefault(id));
     }
+
+    private class FakeCommentPostProcessQueue: ICommentPostProcessQueue
+    {
+        private readonly Queue<CommentPostProcessJob> _jobs = new();
+        private bool _isCompleted;
+        public ValueTask EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default)
+        {
+            if (_isCompleted)
+            {
+                throw new InvalidOperationException("Queue is completed.");
+            }
+            _jobs.Enqueue(job);
+            return ValueTask.CompletedTask;
+        }
+        public async IAsyncEnumerable<CommentPostProcessJob> ReadAllAsync(CancellationToken cancellationToken)
+        {
+            while (_jobs.Count > 0 || !_isCompleted)
+            {
+                while (_jobs.Count > 0)
+                {
+                    yield return _jobs.Dequeue();
+                }
+                await Task.Delay(50, cancellationToken);
+            }
+        }
+        public void Complete()
+        {
+            _isCompleted = true;
+        }
+    }
+
+    private class FakeCommentsCache : ICommentsCache
+    {
+        public int InvalidateCalls { get; private set; }
+
+        public Task<PagedResult<CommentDto>> GetOrCreateAsync(
+            CommentSortField sortBy, SortDirection sortDir
+            , int page, int pageSize
+            , Func<CancellationToken, Task<PagedResult<CommentDto>>> func
+            , CancellationToken cancellationToken = default)
+        {
+            return func(cancellationToken);
+        }
+
+        public Task<PagedResult<CommentDto>> GetOrCreateThreadsAsync(
+            CommentSortField sortBy,
+            SortDirection sortDir,
+            int page,
+            int pageSize,
+            Func<CancellationToken, Task<PagedResult<CommentDto>>> factory,
+            CancellationToken cancellationToken = default) =>
+            factory(cancellationToken);
+
+        public void Invalidate() => InvalidateCalls++;
+    }
+
+    private class FakeEventPublisher : IEventPublisher
+    {
+        public List<object> PublishedEvents { get; } = [];
+
+        public Task PublishAsync<TEvent>(TEvent domainEvent, CancellationToken cancellationToken = default)
+        {
+            PublishedEvents.Add(domainEvent!);
+            return Task.CompletedTask;
+        }
+    }
+
 }

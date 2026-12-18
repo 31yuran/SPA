@@ -1,3 +1,4 @@
+using Comments.Application.Comments.Events;
 using Comments.Application.Comments.Services;
 using Comments.Application.Security;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,6 +11,13 @@ public static class DependencyInjection
     {
         services.AddSingleton<IXhtmlCommentValidator, XhtmlCommentValidator>();
         services.AddScoped<ICommentService, CommentService>();
+
+        services.AddScoped<IEventPublisher, ServiceProviderEventPublisher>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, InvalidateCommentsCacheHandler>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, EnqueueCommentPostProcessHandler>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, BroadcastCommentRealtimeHandler>();
+
+
         return services;
     }
 }

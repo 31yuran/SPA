@@ -10,8 +10,8 @@ namespace Comments.Api.Controllers;
 public class CommentsController(ICommentService commentService) : ControllerBase
 {
     [HttpGet]
-    [ProducesResponseType(typeof(PagedResult<CommentThreadDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResult<CommentThreadDto>>> GetComments(
+    [ProducesResponseType(typeof(PagedResult<CommentDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<CommentDto>>> GetComments(
         [FromQuery] CommentSortField sortBy = CommentSortField.CreatedAt,
         [FromQuery] SortDirection sortDir = SortDirection.Desc,
         [FromQuery] int page = 1,
@@ -31,10 +31,10 @@ public class CommentsController(ICommentService commentService) : ControllerBase
     [HttpPost]
     [RequestSizeLimit(6 * 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = 6 * 1024 * 1024)]
-    [ProducesResponseType(typeof(CommentThreadDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(CommentDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<CommentThreadDto>> CreateComment(
+    public async Task<ActionResult<CommentDto>> CreateComment(
         [FromForm] CreateCommentFormRequest request,
         CancellationToken cancellationToken = default)
     {

@@ -2,9 +2,11 @@ using Comments.Application.Attachments;
 using Comments.Application.Captcha;
 using Comments.Application.Comments.Interfaces;
 using Comments.Infrastructure.Attachments;
+using Comments.Infrastructure.Caching;
 using Comments.Infrastructure.Captcha;
-using Comments.Infrastructure.Persistence;
-using Comments.Infrastructure.Persistence.Repositories;
+using Comments.Infrastructure.DB;
+using Comments.Infrastructure.DB.Repositories;
+using Comments.Infrastructure.Queue;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,11 +27,18 @@ public static class DependencyInjection
                 npgsql => npgsql.MigrationsAssembly(typeof(CommentsDbContext).Assembly.FullName)));
 
         services.AddMemoryCache();
+        services.AddSingleton<ICommentsCache, MemoryCommentsCache>();
+
         services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
         services.AddSingleton<IImageAttachmentProcessor, ImageAttachmentProcessor>();
         services.AddSingleton<ITextAttachmentProcessor, TextAttachmentProcessor>();
         services.AddSingleton<IAttachmentStorage>(_ => new LocalDiskAttachmentStorage(uploadsDirectory));
         services.AddScoped<ICommentRepository, EfCommentRepository>();
+
+        services.AddSingleton<ICommentPostProcessQueue, ChannelCommentPostProcessQueue>();
+        services.AddScoped<IParentReplyNotifier, ParentReplyNotifier>();
+        services.AddHostedService<CommentPostProcessWorker>();
+
 
         return services;
     }
