@@ -1,0 +1,41 @@
+using Comments.Api.GraphQL.Types;
+using Comments.Infrastructure.DB;
+using Microsoft.EntityFrameworkCore;
+
+namespace Comments.Api.GraphQL.DataLoaders;
+
+public sealed class RepliesByParentDataLoader(
+    IServiceScopeFactory scopeFactory,
+    IBatchScheduler batchScheduler,
+    DataLoaderOptions options)
+    : GroupedDataLoader<Guid, CommentGraphType>(batchScheduler, options)
+{
+    protected override async Task<ILookup<Guid, CommentGraphType>> LoadGroupedBatchAsync(
+        IReadOnlyList<Guid> keys,
+        CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<CommentsDbContext>();
+
+        var rows = await dbContext.Comments
+            .AsNoTracking()
+            .Where(c => c.ParentId != null && keys.Contains(c.ParentId.Value))
+            .OrderBy(c => c.CreatedAt)
+            .ThenBy(c => c.Id)
+            .Select(c => new
+            {
+                ParentId = c.ParentId!.Value,
+                Item = new CommentGraphType(
+                    c.Id,
+                    c.ParentId,
+                    c.RootId,
+                    c.AuthorId,
+                    c.SanitizedHtml,
+                    c.Depth,
+                    c.CreatedAt)
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToLookup(x => x.ParentId, x => x.Item);
+    }
+}
