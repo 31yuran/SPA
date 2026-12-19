@@ -36,25 +36,27 @@ public partial class ElasticsearchCommentSearchService(
             createdAt
         };
 
-        try
-        {
-            using var response = await httpClient.PutAsJsonAsync(
-                $"/{IndexName}/_doc/{commentId:D}",
-                document,
-                cancellationToken);
+        //try
+        //{
+        using var response = await httpClient.PutAsJsonAsync(
+            $"/{IndexName}/_doc/{commentId:D}",
+            document,
+            cancellationToken);
 
-            if (!response.IsSuccessStatusCode)
-            {
-                logger.LogWarning(
-                    "Elasticsearch indexing returned {StatusCode} for comment {CommentId}.",
-                    response.StatusCode,
-                    commentId);
-            }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        if (!response.IsSuccessStatusCode)
         {
-            logger.LogWarning(ex, "Elasticsearch is unavailable while indexing comment {CommentId}.", commentId);
+            logger.LogWarning(
+                "Elasticsearch indexing returned {StatusCode} for comment {CommentId}.",
+                response.StatusCode,
+                commentId);
         }
+
+        response.EnsureSuccessStatusCode();
+        //}
+        //catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        //{
+        //    logger.LogWarning(ex, "Elasticsearch is unavailable while indexing comment {CommentId}.", commentId);
+        //}
     }
 
     public async Task<IReadOnlyList<CommentSearchHitDto>> SearchAsync(

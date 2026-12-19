@@ -33,6 +33,32 @@ public class ElasticsearchCommentSearchServiceTests
     }
 
     [Fact]
+    public async Task IndexAsync_ThrowsHttpRequestException_WhenElasticsearchReturns503()
+    {
+        var handler = new StubHttpMessageHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
+
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:9200") };
+        var service = new ElasticsearchCommentSearchService(client, NullLogger<ElasticsearchCommentSearchService>.Instance);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            service.IndexAsync(Guid.CreateVersion7(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
+    }
+
+    [Fact]
+    public async Task IndexAsync_ThrowsHttpRequestException_WhenElasticsearchIsUnreachable()
+    {
+        var handler = new StubHttpMessageHandler(_ =>
+            Task.FromException<HttpResponseMessage>(new HttpRequestException("Connection refused")));
+
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:9200") };
+        var service = new ElasticsearchCommentSearchService(client, NullLogger<ElasticsearchCommentSearchService>.Instance);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            service.IndexAsync(Guid.CreateVersion7(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
+    }
+
+    [Fact]
     public async Task SearchAsync_ParsesHitsAndHighlight()
     {
         var commentId = Guid.CreateVersion7();

@@ -58,4 +58,11 @@ namespace Comments.Application.Comments.Events
                 cancellationToken);
     }
 
+    public class PublishCommentCreatedToRabbitMqHandler(
+        ICommentMessagePublisher messagePublisher) : IEventHandler<CommentCreatedEvent>
+    {
+        public Task HandleAsync(CommentCreatedEvent domainEvent, CancellationToken cancellationToken = default) =>
+            messagePublisher.PublishCommentCreatedAsync(domainEvent, cancellationToken);
+    }
+
 }
