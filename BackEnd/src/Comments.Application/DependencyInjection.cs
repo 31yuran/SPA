@@ -16,9 +16,9 @@ public static class DependencyInjection
         services.AddScoped<IEventHandler<CommentCreatedEvent>, InvalidateCommentsCacheHandler>();
         services.AddScoped<IEventHandler<CommentCreatedEvent>, EnqueueCommentPostProcessHandler>();
         services.AddScoped<IEventHandler<CommentCreatedEvent>, BroadcastCommentRealtimeHandler>();
-        services.AddScoped<IEventHandler<CommentCreatedEvent>, IndexCommentInElasticsearchHandler>();
 
-
+        //services.AddScoped<IEventHandler<CommentCreatedEvent>, IndexCommentInElasticsearchHandler>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, PublishCommentCreatedToRabbitMqHandler>();
 
         return services;
     }

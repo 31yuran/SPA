@@ -64,6 +64,25 @@ services:
       retries: 15
       start_period: 20s
 
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: spa-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_UI_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
   api:
     build:
       context: ./BackEnd
@@ -77,6 +96,8 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: 8080
@@ -87,6 +108,11 @@ services:
       Cors__AllowedOrigins__1: http://localhost:${FRONTEND_PORT:-3000}
       ConnectionStrings__Redis: redis:6379
       Elasticsearch__Url: http://elasticsearch:9200
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Port: 5672
+      RabbitMq__Username: ${RABBITMQ_USER:-guest}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:-guest}
+      RabbitMq__QueueName: comments.created
     ports:
       - "${API_PORT:-8080}:8080"
     volumes:
@@ -110,8 +136,29 @@ services:
     ports:
       - "${FRONTEND_PORT:-3000}:80"
 
+  worker:
+    build:
+      context: ./BackEnd
+      dockerfile: src/Comments.Worker/Dockerfile
+    container_name: spa-worker
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_started
+    environment:
+      DOTNET_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      Elasticsearch__Url: http://elasticsearch:9200
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Port: 5672
+      RabbitMq__Username: ${RABBITMQ_USER:-guest}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:-guest}
+      RabbitMq__QueueName: comments.created
+
 volumes:
   pgdata:
   pgadmin_data:
   api_uploads:
   esdata:
+  rabbitmq_data:
