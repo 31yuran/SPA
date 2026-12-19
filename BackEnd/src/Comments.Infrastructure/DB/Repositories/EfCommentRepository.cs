@@ -95,7 +95,7 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
                 a.ContentType))
             .FirstOrDefaultAsync(cancellationToken);
 
-    private static IOrderedQueryable<Comment> ApplySorting(
+    public static IOrderedQueryable<Comment> ApplySorting(
         IQueryable<Comment> query,
         CommentSortField sortBy,
         SortDirection sortDir) => (sortBy, sortDir) switch

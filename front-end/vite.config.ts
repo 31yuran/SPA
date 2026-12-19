@@ -18,6 +18,10 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           ws: true,
         },
+        '/graphql': {
+          target: process.env.VITE_API_PROXY_TARGET ?? api,
+          changeOrigin: true,
+        },
       },
     },
   }

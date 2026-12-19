@@ -1,3 +1,4 @@
+using Comments.Api.GraphQL;
 using Comments.Api.Hubs;
 using Comments.Api.Infrastructure;
 using Comments.Application;
@@ -35,6 +36,7 @@ builder.Services.AddSwaggerGen();
 
 builder.Services.AddSignalR();
 builder.Services.AddScoped<ICommentRealtimeNotifier, SignalRCommentRealtimeNotifier>();
+builder.Services.AddCommentsGraphQL();
 
 builder.Services.AddCors(options =>
 {
@@ -67,9 +69,10 @@ app.Use(async (context, next) =>
     headers["X-Frame-Options"] = "DENY";
     headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
 
-    var isSwaggerUi = app.Environment.IsDevelopment() &&
-        context.Request.Path.StartsWithSegments("/swagger");
-    if (!isSwaggerUi)
+    var isDevToolUi = app.Environment.IsDevelopment() &&
+        (context.Request.Path.StartsWithSegments("/swagger") ||
+         context.Request.Path.StartsWithSegments("/graphql"));
+    if (!isDevToolUi)
     {
         headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
     }
@@ -94,5 +97,6 @@ app.MapControllers();
 app.MapGet("/", () => "Comments API");
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapHub<CommentsHub>("/hubs/comments");
+app.MapGraphQL("/graphql");
 
 app.Run();
