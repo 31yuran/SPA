@@ -15,6 +15,6 @@ namespace Comments.Application.Comments.Interfaces
             Func<CancellationToken, Task<PagedResult<CommentDto>>> func,
             CancellationToken cancellationToken = default);
 
-        void Invalidate();
+        void UpdateVersion();
     }
 }

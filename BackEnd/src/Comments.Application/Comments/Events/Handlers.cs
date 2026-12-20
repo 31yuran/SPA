@@ -16,7 +16,7 @@ namespace Comments.Application.Comments.Events
 
         public Task HandleAsync(CommentCreatedEvent domainEvent, CancellationToken cancellationToken = default)
         {
-            _commentsCache.Invalidate();
+            _commentsCache.UpdateVersion();
             return Task.CompletedTask;
         }
     }

@@ -35,7 +35,7 @@ namespace Comments.Infrastructure.Caching
             return result;
         }
 
-        public void Invalidate() => Interlocked.Increment(ref _version);
+        public void UpdateVersion() => Interlocked.Increment(ref _version);
 
         private string BuildKey(CommentSortField sortBy, SortDirection sortDir, int page, int pageSize)
         {

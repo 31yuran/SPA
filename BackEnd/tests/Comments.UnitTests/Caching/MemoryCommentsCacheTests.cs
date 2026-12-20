@@ -92,7 +92,7 @@ namespace Comments.UnitTests.Caching
                     return Task.FromResult(CreatePage(page: 1));
                 });
 
-            cache.Invalidate();
+            cache.UpdateVersion();
 
             await cache.GetOrCreateAsync(
                 CommentSortField.CreatedAt,

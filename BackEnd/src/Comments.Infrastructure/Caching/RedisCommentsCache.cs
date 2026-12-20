@@ -45,7 +45,7 @@ public class RedisCommentsCache : ICommentsCache
         return result;
     }
 
-    public void Invalidate()
+    public void UpdateVersion()
     {
         _redis.GetDatabase().StringIncrement(VersionKey);
     }

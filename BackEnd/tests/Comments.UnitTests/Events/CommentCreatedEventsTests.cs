@@ -109,7 +109,7 @@ public class CommentCreatedEventsTests
             CancellationToken cancellationToken = default) =>
             func(cancellationToken);
 
-        public void Invalidate() => InvalidateCalls++;
+        public void UpdateVersion() => InvalidateCalls++;
     }
 
     private class RecordingQueue : ICommentPostProcessQueue

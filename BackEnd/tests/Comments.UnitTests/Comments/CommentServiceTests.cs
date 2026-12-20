@@ -384,7 +384,7 @@ public class CommentServiceTests
             CancellationToken cancellationToken = default) =>
             factory(cancellationToken);
 
-        public void Invalidate() => InvalidateCalls++;
+        public void UpdateVersion() => InvalidateCalls++;
     }
 
     private class FakeEventPublisher : IEventPublisher

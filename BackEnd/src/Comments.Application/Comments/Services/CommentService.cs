@@ -189,7 +189,7 @@ public class CommentService : ICommentService
             }
 
             await _commentRepository.AddAsync(author, comment, cancellationToken);
-            _commentsCache.Invalidate();
+            _commentsCache.UpdateVersion();
 
             await _eventPublisher.PublishAsync(
                 new CommentCreatedEvent(

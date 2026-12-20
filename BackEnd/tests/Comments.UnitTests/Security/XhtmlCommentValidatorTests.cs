@@ -19,6 +19,17 @@ public class XhtmlCommentValidatorTests
     }
 
     [Fact]
+    public void ValidateAndSanitize_PreservesWhitespaceBetweenAdjacentTags()
+    {
+        var input = "<strong>Hello</strong> <i>world</i>";
+
+        var result = _validator.ValidateAndSanitize(input);
+
+        Assert.True(result.IsValid);
+        Assert.Equal("<strong>Hello</strong> <i>world</i>", result.SanitizedHtml);
+    }
+
+    [Fact]
     public void ValidateAndSanitize_AllowsAnchorWithHttpHrefAndOptionalTitle()
     {
         var withTitle = "<a href=\"https://example.com?a=1&b=2\" title=\"Docs\">Read more</a>";
