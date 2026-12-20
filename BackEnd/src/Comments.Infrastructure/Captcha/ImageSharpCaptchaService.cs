@@ -19,13 +19,13 @@ public class ImageSharpCaptchaService : ICaptchaService
     private static readonly TimeSpan CaptchaTtl = TimeSpan.FromMinutes(5);
     private const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static readonly string[] PreferredFontFamilies =
-    [
+    {
         "DejaVu Sans",
         "Liberation Sans",
         "Arial",
         "Segoe UI",
         "Verdana"
-    ];
+    };
 
     private readonly ICaptchaStore _store;
     private readonly Lock _consumeLock = new();

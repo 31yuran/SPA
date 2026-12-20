@@ -35,5 +35,5 @@ public sealed record CommentGraphType(
     public async Task<IReadOnlyList<CommentGraphType>> GetRepliesAsync(
         RepliesByParentDataLoader loader,
         CancellationToken cancellationToken) =>
-        (await loader.LoadAsync(Id, cancellationToken)) ?? [];
+        (await loader.LoadAsync(Id, cancellationToken)) ?? Array.Empty<CommentGraphType>();
 }

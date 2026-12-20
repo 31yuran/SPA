@@ -12,7 +12,7 @@ public record CreateCommentResult(
     public static CreateCommentResult NotFoundParent(Guid parentId) =>
         new(false, true, null, new Dictionary<string, string[]>
         {
-            ["parentId"] = [$"Parent comment '{parentId}' was not found."]
+            ["parentId"] = new[] { $"Parent comment '{parentId}' was not found." }
         });
 
     public static CreateCommentResult ValidationFailure(IReadOnlyDictionary<string, string[]> errors) =>

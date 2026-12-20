@@ -245,8 +245,8 @@ public class CommentServiceTests
 
     private class FakeAttachmentStorage : IAttachmentStorage
     {
-        public List<string> SavedFiles { get; } = [];
-        public List<string> DeletedFiles { get; } = [];
+        public List<string> SavedFiles { get; } = new();
+        public List<string> DeletedFiles { get; } = new();
 
         public Task<string> SaveAsync(byte[] content, string fileExtension, CancellationToken cancellationToken = default)
         {
@@ -267,7 +267,7 @@ public class CommentServiceTests
 
     private class FakeCommentRepository : ICommentRepository
     {
-        public Dictionary<Guid, Comment> StoredComments { get; } = [];
+        public Dictionary<Guid, Comment> StoredComments { get; } = new();
         public int AddCalls { get; private set; }
         public bool ThrowOnAdd { get; set; }
         public int LastPage { get; private set; }
@@ -282,7 +282,7 @@ public class CommentServiceTests
         {
             LastPage = page;
             LastPageSize = pageSize;
-            return Task.FromResult(new PagedResult<CommentDto>([], page, pageSize, 0, 0));
+            return Task.FromResult(new PagedResult<CommentDto>(Array.Empty<CommentDto>(), page, pageSize, 0, 0));
         }
 
         public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
@@ -364,7 +364,7 @@ public class CommentServiceTests
 
     private class FakeEventPublisher : IEventPublisher
     {
-        public List<object> PublishedEvents { get; } = [];
+        public List<object> PublishedEvents { get; } = new();
 
         public Task PublishAsync<TEvent>(TEvent domainEvent, CancellationToken cancellationToken = default)
         {

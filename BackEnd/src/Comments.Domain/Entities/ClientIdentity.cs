@@ -4,7 +4,7 @@ namespace Comments.Domain.Entities;
 
 public sealed class ClientIdentity
 {
-    private readonly List<Comment> _comments = [];
+    private readonly List<Comment> _comments = new();
 
     private ClientIdentity() { }
 

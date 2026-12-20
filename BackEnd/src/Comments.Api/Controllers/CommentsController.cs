@@ -117,7 +117,7 @@ public class CommentsController : ControllerBase
         if (!result.IsValid)
         {
             return ValidationProblem(new ValidationProblemDetails(
-                new Dictionary<string, string[]> { ["text"] = [.. result.Errors] }));
+                new Dictionary<string, string[]> { ["text"] = result.Errors.ToArray() }));
         }
 
         return Ok(new { sanitizedHtml = result.SanitizedHtml });

@@ -25,7 +25,7 @@ namespace Comments.UnitTests.Queue
                 items.Add(item);
             }
 
-            Assert.Equal([first, second], items);
+            Assert.Equal(new[] { first, second }, items);
         }
 
         [Fact]

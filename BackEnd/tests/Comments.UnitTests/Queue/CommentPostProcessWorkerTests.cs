@@ -89,7 +89,7 @@ namespace Comments.UnitTests.Queue
         {
             private int _calls;
             public bool ThrowOnFirstCall { get; init; }
-            public List<ParentReplyNotification> Notifications { get; } = [];
+            public List<ParentReplyNotification> Notifications { get; } = new();
 
             public Task NotifyAsync(ParentReplyNotification notification, CancellationToken cancellationToken = default)
             {

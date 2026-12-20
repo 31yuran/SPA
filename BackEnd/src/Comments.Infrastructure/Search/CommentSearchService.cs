@@ -56,7 +56,7 @@ public class CommentSearchService : ICommentSearchService
     {
         if (string.IsNullOrWhiteSpace(query))
         {
-            return [];
+            return Array.Empty<CommentSearchHitDto>();
         }
 
         var searchRequest = new
@@ -86,7 +86,7 @@ public class CommentSearchService : ICommentSearchService
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            return [];
+            return Array.Empty<CommentSearchHitDto>();
         }
 
         response.EnsureSuccessStatusCode();
@@ -97,7 +97,7 @@ public class CommentSearchService : ICommentSearchService
             if (!json.RootElement.TryGetProperty("hits", out var hitsRoot) ||
             !hitsRoot.TryGetProperty("hits", out var hitsArray))
         {
-            return [];
+            return Array.Empty<CommentSearchHitDto>();
         }
 
         var results = new List<CommentSearchHitDto>();

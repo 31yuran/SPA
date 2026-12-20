@@ -4,7 +4,7 @@ namespace Comments.Domain.Entities;
 
 public sealed class Comment
 {
-    private readonly List<Comment> _replies = [];
+    private readonly List<Comment> _replies = new();
 
     private Comment() { }
 

@@ -34,7 +34,7 @@ public sealed class CommentQueries
 
         if (totalCount == 0)
         {
-            return new CommentsPageGraphType([], normalizedPage, normalizedPageSize, 0, 0);
+            return new CommentsPageGraphType(Array.Empty<CommentGraphType>(), normalizedPage, normalizedPageSize, 0, 0);
         }
 
         var items = await EfCommentRepository
@@ -84,7 +84,7 @@ public sealed class CommentQueries
     {
         if (string.IsNullOrWhiteSpace(query))
         {
-            return [];
+            return Array.Empty<CommentSearchHitDto>();
         }
 
         return await searchService.SearchAsync(

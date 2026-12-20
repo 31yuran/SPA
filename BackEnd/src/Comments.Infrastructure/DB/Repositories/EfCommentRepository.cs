@@ -30,7 +30,7 @@ public class EfCommentRepository : ICommentRepository
 
         if (totalCount == 0)
         {
-            return new PagedResult<CommentDto>([], page, pageSize, 0, 0);
+            return new PagedResult<CommentDto>(Array.Empty<CommentDto>(), page, pageSize, 0, 0);
         }
 
         var orderedRoots = ApplySorting(rootQuery, sortBy, sortDir);
@@ -44,7 +44,7 @@ public class EfCommentRepository : ICommentRepository
 
         if (roots.Count == 0)
         {
-            return new PagedResult<CommentDto>([], page, pageSize, totalCount, totalPages);
+            return new PagedResult<CommentDto>(Array.Empty<CommentDto>(), page, pageSize, totalCount, totalPages);
         }
 
         var rootIds = roots.Select(r => r.Id).ToList();
@@ -127,7 +127,7 @@ public class EfCommentRepository : ICommentRepository
     {
         var childReplies = repliesByParent.TryGetValue(comment.Id, out var children)
             ? children.Select(child => MapToThreadDto(child, repliesByParent)).ToList()
-            : [];
+            : new List<CommentDto>();
 
         var attachmentDto = comment.Attachment is null
             ? null

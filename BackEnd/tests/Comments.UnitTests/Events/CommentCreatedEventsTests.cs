@@ -114,7 +114,7 @@ public class CommentCreatedEventsTests
 
     private class RecordingQueue : ICommentPostProcessQueue
     {
-        public List<CommentPostProcessJob> Jobs { get; } = [];
+        public List<CommentPostProcessJob> Jobs { get; } = new();
 
         public ValueTask EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default)
         {
@@ -132,7 +132,7 @@ public class CommentCreatedEventsTests
 
     private class RecordingRealtimeNotifier : ICommentRealtimeNotifier
     {
-        public List<SentRealtimeEvent> Notifications { get; } = [];
+        public List<SentRealtimeEvent> Notifications { get; } = new();
 
         public Task NotifyCommentCreatedAsync(
             Guid commentId,
@@ -148,7 +148,7 @@ public class CommentCreatedEventsTests
 
     private class RecordingMessagePublisher : ICommentMessagePublisher
     {
-        public List<CommentCreatedEvent> Published { get; } = [];
+        public List<CommentCreatedEvent> Published { get; } = new();
 
         public Task PublishCommentCreatedAsync(
             CommentCreatedEvent message,

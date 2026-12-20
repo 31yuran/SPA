@@ -111,7 +111,7 @@ public class CommentService : ICommentService
         if (!xhtmlResult.IsValid || xhtmlResult.SanitizedHtml is null)
         {
             return CreateCommentResult.ValidationFailure(
-                new Dictionary<string, string[]> { ["text"] = [.. xhtmlResult.Errors] });
+                new Dictionary<string, string[]> { ["text"] = xhtmlResult.Errors.ToArray() });
         }
 
         Comment? parent = null;
@@ -222,7 +222,7 @@ public class CommentService : ICommentService
             comment.Depth,
             comment.CreatedAt,
             attachmentDto,
-            []);
+            Array.Empty<CommentDto>());
 
         return CreateCommentResult.Success(dto);
     }
@@ -372,7 +372,7 @@ public class CommentService : ICommentService
     {
         if (!errors.TryGetValue(key, out var list))
         {
-            list = [];
+            list = new List<string>();
             errors[key] = list;
         }
 
@@ -380,5 +380,5 @@ public class CommentService : ICommentService
     }
 
     private static Dictionary<string, string[]> SingleError(string key, string message) =>
-        new() { [key] = [message] };
+        new() { [key] = new[] { message } };
 }

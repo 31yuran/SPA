@@ -113,10 +113,10 @@ public class CommentGraphQLTests
     public async Task SearchCommentsQuery_DelegatesToSearchService()
     {
         var hitId = Guid.CreateVersion7();
-        var searchService = new StubCommentSearchService(
-        [
+        var searchService = new StubCommentSearchService(new[]
+        {
             new CommentSearchHitDto(hitId, null, null, "Bob", "bob@example.com", "Found <mark>GraphQL</mark>", DateTime.UtcNow)
-        ]);
+        });
 
         await using var provider = BuildGraphQLServiceProvider($"gql-search-{Guid.NewGuid()}", searchService);
         var executor = await provider.GetRequestExecutorAsync();
@@ -177,7 +177,7 @@ public class CommentGraphQLTests
         var services = new ServiceCollection();
         services.AddDbContext<CommentsDbContext>(options =>
             options.UseInMemoryDatabase(databaseName));
-        services.AddSingleton<ICommentSearchService>(searchService ?? new StubCommentSearchService([]));
+        services.AddSingleton<ICommentSearchService>(searchService ?? new StubCommentSearchService(Array.Empty<CommentSearchHitDto>()));
         services.AddSingleton<IXhtmlCommentValidator, XhtmlCommentValidator>();
         services.AddScoped<ICommentService, PreviewOnlyCommentService>();
         services.AddCommentsGraphQL();
