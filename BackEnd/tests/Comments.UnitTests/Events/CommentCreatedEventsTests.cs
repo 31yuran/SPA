@@ -116,13 +116,13 @@ public class CommentCreatedEventsTests
     {
         public List<CommentPostProcessJob> Jobs { get; } = new();
 
-        public ValueTask EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default)
+        public Task EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default)
         {
             Jobs.Add(job);
-            return ValueTask.CompletedTask;
+            return Task.CompletedTask;
         }
 
-        public IAsyncEnumerable<CommentPostProcessJob> ReadAllAsync(CancellationToken cancellationToken) =>
+        public Task<CommentPostProcessJob?> DequeueAsync(CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
 
         public void Complete() => throw new NotImplementedException();

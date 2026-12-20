@@ -26,8 +26,23 @@ namespace Comments.Infrastructure.Queue
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            await foreach (var job in _queue.ReadAllAsync(stoppingToken))
+            while (!stoppingToken.IsCancellationRequested)
             {
+                CommentPostProcessJob? job;
+                try
+                {
+                    job = await _queue.DequeueAsync(stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                if (job is null)
+                {
+                    break;
+                }
+
                 try
                 {
                     await ProcessJobAsync(job, stoppingToken);

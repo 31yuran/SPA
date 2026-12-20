@@ -311,25 +311,23 @@ public class CommentServiceTests
     {
         private readonly Queue<CommentPostProcessJob> _jobs = new();
         private bool _isCompleted;
-        public ValueTask EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default)
+        public Task EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default)
         {
             if (_isCompleted)
             {
                 throw new InvalidOperationException("Queue is completed.");
             }
             _jobs.Enqueue(job);
-            return ValueTask.CompletedTask;
+            return Task.CompletedTask;
         }
-        public async IAsyncEnumerable<CommentPostProcessJob> ReadAllAsync(CancellationToken cancellationToken)
+        public async Task<CommentPostProcessJob?> DequeueAsync(CancellationToken cancellationToken = default)
         {
-            while (_jobs.Count > 0 || !_isCompleted)
+            while (_jobs.Count == 0 && !_isCompleted)
             {
-                while (_jobs.Count > 0)
-                {
-                    yield return _jobs.Dequeue();
-                }
                 await Task.Delay(50, cancellationToken);
             }
+
+            return _jobs.Count > 0 ? _jobs.Dequeue() : null;
         }
         public void Complete()
         {

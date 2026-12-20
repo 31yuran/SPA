@@ -20,7 +20,7 @@ namespace Comments.UnitTests.Queue
             queue.Complete();
 
             var items = new List<CommentPostProcessJob>();
-            await foreach (var item in queue.ReadAllAsync(CancellationToken.None))
+            while (await queue.DequeueAsync(CancellationToken.None) is { } item)
             {
                 items.Add(item);
             }
@@ -37,19 +37,17 @@ namespace Comments.UnitTests.Queue
 
             await queue.EnqueueAsync(first);
 
-            var secondWrite = queue.EnqueueAsync(second).AsTask();
+            var secondWrite = queue.EnqueueAsync(second);
             Assert.False(secondWrite.IsCompleted);
 
             using var cts = new CancellationTokenSource();
-            await using var enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator(cts.Token);
-            Assert.True(await enumerator.MoveNextAsync());
-            Assert.Equal(first, enumerator.Current);
+            Assert.Equal(first, await queue.DequeueAsync(cts.Token));
 
             await secondWrite;
             queue.Complete();
 
-            Assert.True(await enumerator.MoveNextAsync());
-            Assert.Equal(second, enumerator.Current);
+            Assert.Equal(second, await queue.DequeueAsync(cts.Token));
+            Assert.Null(await queue.DequeueAsync(cts.Token));
         }
     }
 }

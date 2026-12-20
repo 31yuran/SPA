@@ -25,11 +25,21 @@ namespace Comments.Infrastructure.Queue
             });
         }
 
-        public ValueTask EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default) =>
-            _channel.Writer.WriteAsync(job, cancellationToken);
+        public Task EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default) =>
+            _channel.Writer.WriteAsync(job, cancellationToken).AsTask();
 
-        public IAsyncEnumerable<CommentPostProcessJob> ReadAllAsync(CancellationToken cancellationToken) =>
-            _channel.Reader.ReadAllAsync(cancellationToken);
+        public async Task<CommentPostProcessJob?> DequeueAsync(CancellationToken cancellationToken = default)
+        {
+            while (await _channel.Reader.WaitToReadAsync(cancellationToken))
+            {
+                if (_channel.Reader.TryRead(out var job))
+                {
+                    return job;
+                }
+            }
+
+            return null;
+        }
 
         public void Complete() => _channel.Writer.TryComplete();
     }
