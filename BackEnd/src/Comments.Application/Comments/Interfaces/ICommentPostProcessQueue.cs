@@ -12,9 +12,9 @@ namespace Comments.Application.Comments.Interfaces
 
     public interface ICommentPostProcessQueue
     {
-        ValueTask EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default);
+        Task EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default);
 
-        IAsyncEnumerable<CommentPostProcessJob> ReadAllAsync(CancellationToken cancellationToken);
+        Task<CommentPostProcessJob?> DequeueAsync(CancellationToken cancellationToken = default);
 
         void Complete();
 

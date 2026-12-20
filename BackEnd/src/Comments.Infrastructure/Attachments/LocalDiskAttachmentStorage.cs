@@ -8,8 +8,6 @@ public class LocalDiskAttachmentStorage : IAttachmentStorage
 
     public LocalDiskAttachmentStorage(string uploadsDirectory)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(uploadsDirectory);
-
         var resolved = Path.IsPathRooted(uploadsDirectory)
             ? uploadsDirectory
             : Path.Combine(AppContext.BaseDirectory, uploadsDirectory);
@@ -24,8 +22,8 @@ public class LocalDiskAttachmentStorage : IAttachmentStorage
         CancellationToken cancellationToken = default)
     {
         var safeExtension = NormalizeExtension(fileExtension);
-        var storedFileName = $"{Guid.CreateVersion7():N}{safeExtension}";
-        var fullPath = ResolveSafePath(storedFileName);
+        var storedFileName = $"{Guid.NewGuid():N}{safeExtension}";
+        var fullPath = Path.Combine(_baseDirectory, Path.GetFileName(storedFileName));
 
         await File.WriteAllBytesAsync(fullPath, content, cancellationToken);
         return storedFileName;
@@ -40,7 +38,7 @@ public class LocalDiskAttachmentStorage : IAttachmentStorage
             return Task.FromResult<Stream?>(null);
         }
 
-        var fullPath = ResolveSafePath(storedFileName);
+        var fullPath = Path.Combine(_baseDirectory, Path.GetFileName(storedFileName));
         if (!File.Exists(fullPath))
         {
             return Task.FromResult<Stream?>(null);
@@ -56,30 +54,15 @@ public class LocalDiskAttachmentStorage : IAttachmentStorage
     {
         if (!string.IsNullOrWhiteSpace(storedFileName))
         {
-            var fullPath = ResolveSafePath(storedFileName);
-            if (File.Exists(fullPath))
+            var fullPath = Path.Combine(_baseDirectory, Path.GetFileName(storedFileName));
+
+			if (File.Exists(fullPath))
             {
                 File.Delete(fullPath);
             }
         }
 
         return Task.CompletedTask;
-    }
-
-    private string ResolveSafePath(string storedFileName)
-    {
-        var fileNameOnly = Path.GetFileName(storedFileName);
-        var combined = Path.GetFullPath(Path.Combine(_baseDirectory, fileNameOnly));
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-        if (!combined.StartsWith(_baseDirectory + Path.DirectorySeparatorChar, comparison))
-        {
-            throw new InvalidOperationException("Invalid attachment path.");
-        }
-
-        return combined;
     }
 
     private static string NormalizeExtension(string fileExtension)

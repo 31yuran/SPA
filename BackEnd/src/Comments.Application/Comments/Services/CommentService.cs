@@ -5,22 +5,64 @@ using Comments.Application.Comments.Events;
 using Comments.Application.Comments.Interfaces;
 using Comments.Application.Security;
 using Comments.Domain.Entities;
+using Comments.Domain.Enums;
 using MailAddress = System.Net.Mail.MailAddress;
 
 namespace Comments.Application.Comments.Services;
 
-public class CommentService(
-    ICommentRepository commentRepository,
-    ICaptchaService captchaService,
-    IXhtmlCommentValidator xhtmlValidator,
-    IImageAttachmentProcessor imageProcessor,
-    ITextAttachmentProcessor textProcessor,
-    IAttachmentStorage attachmentStorage,
-    ICommentsCache commentsCache,
-    IEventPublisher eventPublisher) : ICommentService
+public interface ICommentService
+{
+    Task<PagedResult<CommentDto>> GetCommentsAsync(
+        CommentSortField sortBy,
+        SortDirection sortDir,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default);
+
+    PreviewCommentResult Preview(string rawText);
+
+    Task<CreateCommentResult> CreateAsync(
+        CreateCommentCommand command,
+        CancellationToken cancellationToken = default);
+
+    Task<AttachmentDownloadResult?> GetAttachmentForDownloadAsync(
+        Guid attachmentId,
+        CancellationToken cancellationToken = default);
+}
+
+public class CommentService : ICommentService
 {
     public const int DefaultPageSize = 25;
     public const int MaxPageSize = 100;
+
+    private readonly ICommentRepository _commentRepository;
+    private readonly ICaptchaService _captchaService;
+    private readonly IXhtmlCommentValidator _xhtmlValidator;
+    private readonly IImageAttachmentProcessor _imageProcessor;
+    private readonly ITextAttachmentProcessor _textProcessor;
+    private readonly IAttachmentStorage _attachmentStorage;
+    private readonly ICommentsCache _commentsCache;
+    private readonly IEventPublisher _eventPublisher;
+
+    public CommentService(
+        ICommentRepository commentRepository,
+        ICaptchaService captchaService,
+        IXhtmlCommentValidator xhtmlValidator,
+        IImageAttachmentProcessor imageProcessor,
+        ITextAttachmentProcessor textProcessor,
+        IAttachmentStorage attachmentStorage,
+        ICommentsCache commentsCache,
+        IEventPublisher eventPublisher)
+    {
+        _commentRepository = commentRepository;
+        _captchaService = captchaService;
+        _xhtmlValidator = xhtmlValidator;
+        _imageProcessor = imageProcessor;
+        _textProcessor = textProcessor;
+        _attachmentStorage = attachmentStorage;
+        _commentsCache = commentsCache;
+        _eventPublisher = eventPublisher;
+    }
 
     private record PreparedAttachment(
         byte[] Content,
@@ -39,16 +81,20 @@ public class CommentService(
         var normalizedPage = page < 1 ? 1 : page;
         var normalizedPageSize = pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
 
-        return commentsCache.GetOrCreateAsync(sortBy, sortDir,
-            normalizedPage, normalizedPageSize,
-            (ct) => commentRepository.GetPageAsync(sortBy, sortDir, normalizedPage, normalizedPageSize, ct),
+        return _commentsCache.GetOrCreateAsync(sortBy, sortDir, normalizedPage, normalizedPageSize,
+            (ct) => _commentRepository.GetPageAsync(sortBy, sortDir, normalizedPage, normalizedPageSize, ct),
             cancellationToken);
     }
 
     public PreviewCommentResult Preview(string rawText)
     {
-        var result = xhtmlValidator.ValidateAndSanitize(rawText);
-        return new PreviewCommentResult(result.IsValid, result.SanitizedHtml, result.Errors);
+        var result = _xhtmlValidator.ValidateAndSanitize(rawText);
+        return new PreviewCommentResult
+        {
+            IsValid = result.IsValid,
+            SanitizedHtml = result.SanitizedHtml,
+            Errors = result.Errors
+        };
     }
 
     public async Task<CreateCommentResult> CreateAsync(
@@ -61,22 +107,22 @@ public class CommentService(
             return CreateCommentResult.ValidationFailure(fieldErrors);
         }
 
-        if (!captchaService.ValidateAndConsume(command.CaptchaId, command.CaptchaCode))
+        if (!_captchaService.ValidateAndConsume(command.CaptchaId, command.CaptchaCode))
         {
             return CreateCommentResult.ValidationFailure(SingleError("captchaCode", "Invalid or expired CAPTCHA."));
         }
 
-        var xhtmlResult = xhtmlValidator.ValidateAndSanitize(command.Text);
+        var xhtmlResult = _xhtmlValidator.ValidateAndSanitize(command.Text);
         if (!xhtmlResult.IsValid || xhtmlResult.SanitizedHtml is null)
         {
             return CreateCommentResult.ValidationFailure(
-                new Dictionary<string, string[]> { ["text"] = [.. xhtmlResult.Errors] });
+                new Dictionary<string, string[]> { ["text"] = xhtmlResult.Errors.ToArray() });
         }
 
         Comment? parent = null;
         if (command.ParentId.HasValue)
         {
-            parent = await commentRepository.GetByIdAsync(command.ParentId.Value, cancellationToken);
+            parent = await _commentRepository.GetByIdAsync(command.ParentId.Value, cancellationToken);
             if (parent is null)
             {
                 return CreateCommentResult.NotFoundParent(command.ParentId.Value);
@@ -95,13 +141,24 @@ public class CommentService(
             preparedAttachment = attachment;
         }
 
-        var author = ClientIdentity.Create(command.UserName, command.Email, command.HomePage,
-            string.IsNullOrWhiteSpace(command.IpAddress) ? "unknown" : command.IpAddress,
-            string.IsNullOrWhiteSpace(command.UserAgent) ? "unknown" : command.UserAgent);
+        var author = new ClientIdentity
+        {
+            UserName = command.UserName.Trim(),
+            Email = command.Email.Trim(),
+            HomePage = string.IsNullOrWhiteSpace(command.HomePage) ? null : command.HomePage.Trim(),
+            IpAddress = string.IsNullOrWhiteSpace(command.IpAddress) ? "unknown" : command.IpAddress.Trim(),
+            UserAgent = string.IsNullOrWhiteSpace(command.UserAgent) ? "unknown" : command.UserAgent.Trim()
+        };
 
-        var comment = parent is null
-            ? Comment.CreateRoot(author.Id, command.Text, xhtmlResult.SanitizedHtml)
-            : Comment.CreateReply(parent, author.Id, command.Text, xhtmlResult.SanitizedHtml);
+        var comment = new Comment
+        {
+            AuthorId = author.Id,
+            ParentId = parent?.Id,
+            RootId = parent is null ? null : (parent.RootId ?? parent.Id),
+            RawText = command.Text,
+            SanitizedHtml = xhtmlResult.SanitizedHtml,
+            Depth = parent is null ? 0 : parent.Depth + 1
+        };
 
         string? storedFileName = null;
         Attachment? domainAttachment = null;
@@ -110,34 +167,30 @@ public class CommentService(
         {
             if (preparedAttachment is not null)
             {
-                storedFileName = await attachmentStorage.SaveAsync(
+                storedFileName = await _attachmentStorage.SaveAsync(
                     preparedAttachment.Content,
                     preparedAttachment.FileExtension,
                     cancellationToken);
 
-                domainAttachment = preparedAttachment.IsImage
-                    ? Attachment.CreateImage(
-                        comment.Id,
-                        preparedAttachment.OriginalFileName,
-                        storedFileName,
-                        preparedAttachment.ContentType,
-                        preparedAttachment.SizeBytes,
-                        preparedAttachment.Width!.Value,
-                        preparedAttachment.Height!.Value)
-                    : Attachment.CreateText(
-                        comment.Id,
-                        preparedAttachment.OriginalFileName,
-                        storedFileName,
-                        preparedAttachment.ContentType,
-                        preparedAttachment.SizeBytes);
+                domainAttachment = new Attachment
+                {
+                    CommentId = comment.Id,
+                    AttachmentType = preparedAttachment.IsImage ? AttachmentType.Image : AttachmentType.Text,
+                    OriginalFileName = preparedAttachment.OriginalFileName,
+                    StoredFileName = storedFileName,
+                    ContentType = preparedAttachment.ContentType,
+                    SizeBytes = preparedAttachment.SizeBytes,
+                    Width = preparedAttachment.IsImage ? preparedAttachment.Width : null,
+                    Height = preparedAttachment.IsImage ? preparedAttachment.Height : null
+                };
 
-                comment.SetAttachment(domainAttachment);
+                comment.Attachment = domainAttachment;
             }
 
-            await commentRepository.AddAsync(author, comment, cancellationToken);
-            commentsCache.Invalidate();
+            await _commentRepository.AddAsync(author, comment, cancellationToken);
+            _commentsCache.UpdateVersion();
 
-            await eventPublisher.PublishAsync(
+            await _eventPublisher.PublishAsync(
                 new CommentCreatedEvent(
                     comment.Id,
                     comment.ParentId,
@@ -152,7 +205,7 @@ public class CommentService(
         {
             if (storedFileName is not null)
             {
-                await attachmentStorage.DeleteIfExistsAsync(storedFileName, CancellationToken.None);
+                await _attachmentStorage.DeleteIfExistsAsync(storedFileName, CancellationToken.None);
             }
 
             throw;
@@ -160,49 +213,57 @@ public class CommentService(
 
         var attachmentDto = domainAttachment is null
             ? null
-            : new AttachmentDto(
-                domainAttachment.Id,
-                domainAttachment.AttachmentType,
-                domainAttachment.OriginalFileName,
-                domainAttachment.ContentType,
-                domainAttachment.SizeBytes,
-                domainAttachment.Width,
-                domainAttachment.Height,
-                $"/api/attachments/{domainAttachment.Id}");
+            : new AttachmentDto
+            {
+                Id = domainAttachment.Id,
+                Type = domainAttachment.AttachmentType,
+                OriginalFileName = domainAttachment.OriginalFileName,
+                ContentType = domainAttachment.ContentType,
+                SizeBytes = domainAttachment.SizeBytes,
+                Width = domainAttachment.Width,
+                Height = domainAttachment.Height,
+                Url = $"/api/attachments/{domainAttachment.Id}"
+            };
 
-        var dto = new CommentDto(
-            comment.Id,
-            comment.ParentId,
-            comment.RootId,
-            author.UserName,
-            author.Email,
-            author.HomePage,
-            comment.SanitizedHtml,
-            comment.Depth,
-            comment.CreatedAt,
-            attachmentDto,
-            []);
+        var dto = new CommentDto
+        {
+            Id = comment.Id,
+            ParentId = comment.ParentId,
+            RootId = comment.RootId,
+            UserName = author.UserName,
+            Email = author.Email,
+            HomePage = author.HomePage,
+            SanitizedHtml = comment.SanitizedHtml,
+            Depth = comment.Depth,
+            CreatedAt = comment.CreatedAt,
+            Attachment = attachmentDto,
+            Replies = Array.Empty<CommentDto>()
+        };
 
         return CreateCommentResult.Success(dto);
     }
 
-    public async Task<(AttachmentDownloadDto Metadata, Stream Content)?> GetAttachmentForDownloadAsync(
+    public async Task<AttachmentDownloadResult?> GetAttachmentForDownloadAsync(
         Guid attachmentId,
         CancellationToken cancellationToken = default)
     {
-        var metadata = await commentRepository.GetAttachmentByIdAsync(attachmentId, cancellationToken);
+        var metadata = await _commentRepository.GetAttachmentByIdAsync(attachmentId, cancellationToken);
         if (metadata is null)
         {
             return null;
         }
 
-        var stream = await attachmentStorage.OpenReadAsync(metadata.StoredFileName, cancellationToken);
+        var stream = await _attachmentStorage.OpenReadAsync(metadata.StoredFileName, cancellationToken);
         if (stream is null)
         {
             return null;
         }
 
-        return (metadata, stream);
+        return new AttachmentDownloadResult
+        {
+            Metadata = metadata,
+            Content = stream
+        };
     }
 
     private Dictionary<string, string[]> ValidateBasicFields(CreateCommentCommand command)
@@ -220,7 +281,7 @@ public class CommentService(
             {
                 AddError(errors, "userName", "User Name must not exceed 100 characters.");
             }
-            else if (!InputValidationPatterns.UserNameRegex().IsMatch(trimmedName))
+            else if (!InputValidationPatterns.UserNameRegex.IsMatch(trimmedName))
             {
                 AddError(errors, "userName", "User Name must contain only Latin letters and digits.");
             }
@@ -242,7 +303,7 @@ public class CommentService(
         if (!string.IsNullOrWhiteSpace(command.HomePage))
         {
             var trimmedHomePage = command.HomePage.Trim();
-            if (trimmedHomePage.Length > 500 || !xhtmlValidator.IsValidHttpUrl(trimmedHomePage))
+            if (trimmedHomePage.Length > 500 || !_xhtmlValidator.IsValidHttpUrl(trimmedHomePage))
             {
                 AddError(errors, "homePage", "Home page must be a valid http:// or https:// URL.");
             }
@@ -278,7 +339,7 @@ public class CommentService(
 
         if (string.Equals(Path.GetExtension(originalFileName), ".txt", StringComparison.OrdinalIgnoreCase))
         {
-            var textResult = await textProcessor.ValidateAndProcessAsync(
+            var textResult = await _textProcessor.ValidateAndProcessAsync(
                 input.ContentStream,
                 originalFileName,
                 input.SizeBytes,
@@ -300,7 +361,7 @@ public class CommentService(
                 textResult.Content.LongLength), null);
         }
 
-        var imageResult = await imageProcessor.ValidateAndProcessAsync(
+        var imageResult = await _imageProcessor.ValidateAndProcessAsync(
             input.ContentStream,
             originalFileName,
             input.SizeBytes,
@@ -331,7 +392,7 @@ public class CommentService(
     {
         if (!errors.TryGetValue(key, out var list))
         {
-            list = [];
+            list = new List<string>();
             errors[key] = list;
         }
 
@@ -339,5 +400,5 @@ public class CommentService(
     }
 
     private static Dictionary<string, string[]> SingleError(string key, string message) =>
-        new() { [key] = [message] };
+        new() { [key] = new[] { message } };
 }

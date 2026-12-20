@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchTextAttachment } from '../api/commentsApi'
-import type { AttachmentDto } from '../api/types'
+import { AttachmentDto } from '../api/types'
 
 interface AttachmentModalProps {
   attachment: AttachmentDto | null
@@ -8,19 +8,16 @@ interface AttachmentModalProps {
 }
 
 export function AttachmentModal({ attachment, onClose }: AttachmentModalProps) {
-  const [loadedId, setLoadedId] = useState<string | null>(null)
   const [textContent, setTextContent] = useState('')
   const [textError, setTextError] = useState<string | null>(null)
-
-  const isTextLoading =
-    attachment?.type === 'Text' && loadedId !== attachment.id
+  const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
     if (!attachment) {
       return
     }
 
-    const handleKeyDown = (event: KeyboardEvent) => {
+    function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         onClose()
       }
@@ -35,26 +32,36 @@ export function AttachmentModal({ attachment, onClose }: AttachmentModalProps) {
       return
     }
 
-    const controller = new AbortController()
-    const currentId = attachment.id
+    let cancelled = false
 
-    fetchTextAttachment(attachment.url, controller.signal)
-      .then((content) => {
-        setTextContent(content)
-        setTextError(null)
-        setLoadedId(currentId)
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) {
-          return
+    async function loadText() {
+      setIsLoading(true)
+      setTextContent('')
+      setTextError(null)
+
+      try {
+        const content = await fetchTextAttachment(attachment!.url)
+        if (!cancelled) {
+          setTextContent(content)
         }
-        const message =
-          err instanceof Error ? err.message : 'Не удалось загрузить файл'
-        setTextError(message)
-        setLoadedId(currentId)
-      })
+      } catch (err) {
+        if (!cancelled) {
+          const message =
+            err instanceof Error ? err.message : 'Не удалось загрузить файл'
+          setTextError(message)
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
+      }
+    }
 
-    return () => controller.abort()
+    loadText()
+
+    return () => {
+      cancelled = true
+    }
   }, [attachment])
 
   if (!attachment) {
@@ -106,7 +113,7 @@ export function AttachmentModal({ attachment, onClose }: AttachmentModalProps) {
                 className="lightbox-image"
               />
             </div>
-          ) : isTextLoading ? (
+          ) : isLoading ? (
             <p className="modal-status">Загрузка текста...</p>
           ) : textError ? (
             <p className="field-error">{textError}</p>

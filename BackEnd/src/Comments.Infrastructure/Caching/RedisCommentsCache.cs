@@ -5,10 +5,16 @@ using StackExchange.Redis;
 
 namespace Comments.Infrastructure.Caching;
 
-public class RedisCommentsCache(IConnectionMultiplexer redis) : ICommentsCache
+public class RedisCommentsCache : ICommentsCache
 {
     private const string VersionKey = "comments:version";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
+    private readonly IConnectionMultiplexer _redis;
+
+    public RedisCommentsCache(IConnectionMultiplexer redis)
+    {
+        _redis = redis;
+    }
 
     public async Task<PagedResult<CommentDto>> GetOrCreateAsync(
         CommentSortField sortBy,
@@ -18,7 +24,7 @@ public class RedisCommentsCache(IConnectionMultiplexer redis) : ICommentsCache
         Func<CancellationToken, Task<PagedResult<CommentDto>>> func,
         CancellationToken cancellationToken = default)
     {
-        var db = redis.GetDatabase();
+        var db = _redis.GetDatabase();
         var versionValue = await db.StringGetAsync(VersionKey);
         var version = versionValue.HasValue ? (long)versionValue : 0;
 
@@ -39,8 +45,8 @@ public class RedisCommentsCache(IConnectionMultiplexer redis) : ICommentsCache
         return result;
     }
 
-    public void Invalidate()
+    public void UpdateVersion()
     {
-        redis.GetDatabase().StringIncrement(VersionKey);
+        _redis.GetDatabase().StringIncrement(VersionKey);
     }
 }

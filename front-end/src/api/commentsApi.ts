@@ -1,4 +1,4 @@
-import type {
+import {
   CaptchaChallenge,
   CommentSearchHitDto,
   CommentThreadDto,
@@ -10,8 +10,8 @@ import type {
 } from './types'
 
 export class ApiRequestError extends Error {
-  readonly status: number
-  readonly fieldErrors: Record<string, string[]>
+  status: number
+  fieldErrors: Record<string, string[]>
 
   constructor(
     status: number,
@@ -56,7 +56,6 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export function fetchComments(
   params: FetchCommentsParams = {},
-  signal?: AbortSignal,
 ): Promise<PagedResult<CommentThreadDto>> {
   const query = new URLSearchParams({
     sortBy: params.sortBy ?? 'createdAt',
@@ -65,27 +64,20 @@ export function fetchComments(
     pageSize: String(params.pageSize ?? 25),
   })
 
-  return requestJson<PagedResult<CommentThreadDto>>(`/api/comments?${query}`, {
-    signal,
-  })
+  return requestJson<PagedResult<CommentThreadDto>>(`/api/comments?${query}`)
 }
 
-export function fetchCaptcha(signal?: AbortSignal): Promise<CaptchaChallenge> {
+export function fetchCaptcha(): Promise<CaptchaChallenge> {
   return requestJson<CaptchaChallenge>('/api/captcha', {
     cache: 'no-store',
-    signal,
   })
 }
 
-export function previewComment(
-  text: string,
-  signal?: AbortSignal,
-): Promise<PreviewResponse> {
+export function previewComment(text: string): Promise<PreviewResponse> {
   return requestJson<PreviewResponse>('/api/comments/preview', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
-    signal,
   })
 }
 
@@ -114,11 +106,8 @@ export function createComment(
   })
 }
 
-export async function fetchTextAttachment(
-  url: string,
-  signal?: AbortSignal,
-): Promise<string> {
-  const response = await fetch(url, { signal })
+export async function fetchTextAttachment(url: string): Promise<string> {
+  const response = await fetch(url)
   if (!response.ok) {
     throw await parseErrorResponse(response)
   }
@@ -129,15 +118,11 @@ export async function fetchTextAttachment(
 export function searchComments(
   query: string,
   limit = 20,
-  signal?: AbortSignal,
 ): Promise<CommentSearchHitDto[]> {
   const params = new URLSearchParams({
     q: query,
     limit: String(limit),
   })
 
-  return requestJson<CommentSearchHitDto[]>(`/api/comments/search?${params}`, {
-    signal,
-  })
+  return requestJson<CommentSearchHitDto[]>(`/api/comments/search?${params}`)
 }
-

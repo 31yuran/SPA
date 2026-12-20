@@ -92,7 +92,7 @@ public sealed class ImageAttachmentProcessorTests
         var corrupted = await _processor.ValidateAndProcessAsync(fakeStream, "fake.png", fakeBytes.Length);
         Assert.False(corrupted.IsValid);
 
-        await using var emptyStream = new MemoryStream([]);
+        await using var emptyStream = new MemoryStream(Array.Empty<byte>());
         var tooBig = await _processor.ValidateAndProcessAsync(
             emptyStream,
             "huge.jpg",

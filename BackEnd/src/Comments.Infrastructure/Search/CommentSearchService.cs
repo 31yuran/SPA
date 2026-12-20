@@ -8,65 +8,48 @@ using Microsoft.Extensions.Logging;
 
 namespace Comments.Infrastructure.Search;
 
-public partial class ElasticsearchCommentSearchService(
-    HttpClient httpClient,
-    ILogger<ElasticsearchCommentSearchService> logger) : ICommentSearchService
+public class CommentSearchService : ICommentSearchService
 {
     private const string IndexName = "comments";
+    private static readonly Regex HtmlTagRegex = new("<[^>]+>", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private readonly HttpClient _httpClient;
+    private readonly ILogger<CommentSearchService> _logger;
 
-    public async Task IndexAsync(
-        Guid commentId,
-        Guid? parentId,
-        Guid? rootId,
-        string userName,
-        string email,
-        string sanitizedHtml,
-        DateTime createdAt,
-        CancellationToken cancellationToken = default)
+    public CommentSearchService(HttpClient httpClient, ILogger<CommentSearchService> logger)
+    {
+        _httpClient = httpClient;
+        _logger = logger;
+    }
+
+    public async Task IndexAsync( Guid commentId, Guid? parentId, Guid? rootId, string userName,
+        string email, string sanitizedHtml, DateTime createdAt, CancellationToken cancellationToken = default)
     {
         var plainText = StripHtml(sanitizedHtml);
         var document = new
         {
-            commentId,
-            parentId,
-            rootId,
-            userName,
-            email,
-            text = plainText,
-            createdAt
+            commentId,parentId, rootId, userName, email, text = plainText, createdAt
         };
 
-        //try
-        //{
-        using var response = await httpClient.PutAsJsonAsync(
-            $"/{IndexName}/_doc/{commentId:D}",
-            document,
-            cancellationToken);
+        using var response = await _httpClient.PutAsJsonAsync(
+            $"/{IndexName}/_doc/{commentId:D}", document, cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
-            logger.LogWarning(
+            _logger.LogWarning(
                 "Elasticsearch indexing returned {StatusCode} for comment {CommentId}.",
                 response.StatusCode,
                 commentId);
         }
 
         response.EnsureSuccessStatusCode();
-        //}
-        //catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
-        //{
-        //    logger.LogWarning(ex, "Elasticsearch is unavailable while indexing comment {CommentId}.", commentId);
-        //}
     }
 
-    public async Task<IReadOnlyList<CommentSearchHitDto>> SearchAsync(
-        string query,
-        int limit = 20,
-        CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<CommentSearchHitDto>> SearchAsync( string query, int limit = 20, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
-            return [];
+            return Array.Empty<CommentSearchHitDto>();
         }
 
         var searchRequest = new
@@ -92,14 +75,11 @@ public partial class ElasticsearchCommentSearchService(
             }
         };
 
-        using var response = await httpClient.PostAsJsonAsync(
-            $"/{IndexName}/_search",
-            searchRequest,
-            cancellationToken);
+        using var response = await _httpClient.PostAsJsonAsync( $"/{IndexName}/_search", searchRequest, cancellationToken);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            return [];
+            return Array.Empty<CommentSearchHitDto>();
         }
 
         response.EnsureSuccessStatusCode();
@@ -107,10 +87,10 @@ public partial class ElasticsearchCommentSearchService(
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
-        if (!json.RootElement.TryGetProperty("hits", out var hitsRoot) ||
+            if (!json.RootElement.TryGetProperty("hits", out var hitsRoot) ||
             !hitsRoot.TryGetProperty("hits", out var hitsArray))
         {
-            return [];
+            return Array.Empty<CommentSearchHitDto>();
         }
 
         var results = new List<CommentSearchHitDto>();
@@ -141,14 +121,16 @@ public partial class ElasticsearchCommentSearchService(
                 highlightedText = fragments[0].GetString() ?? highlightedText;
             }
 
-            results.Add(new CommentSearchHitDto(
-                commentId,
-                parentId,
-                rootId,
-                userName,
-                email,
-                highlightedText,
-                createdAt));
+            results.Add(new CommentSearchHitDto
+            {
+                CommentId = commentId,
+                ParentId = parentId,
+                RootId = rootId,
+                UserName = userName,
+                Email = email,
+                HighlightedText = highlightedText,
+                CreatedAt = createdAt
+            });
         }
 
         return results;
@@ -156,14 +138,8 @@ public partial class ElasticsearchCommentSearchService(
 
     private static string StripHtml(string sanitizedHtml)
     {
-        var withoutTags = HtmlTagRegex().Replace(sanitizedHtml, " ");
+        var withoutTags = HtmlTagRegex.Replace(sanitizedHtml, " ");
         var decoded = WebUtility.HtmlDecode(withoutTags);
-        return WhitespaceRegex().Replace(decoded, " ").Trim();
+        return WhitespaceRegex.Replace(decoded, " ").Trim();
     }
-
-    [GeneratedRegex("<[^>]+>")]
-    private static partial Regex HtmlTagRegex();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex WhitespaceRegex();
 }

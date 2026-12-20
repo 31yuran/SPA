@@ -1,4 +1,3 @@
-using Comments.Api.GraphQL.DataLoaders;
 using HotChocolate.Execution.Configuration;
 
 namespace Comments.Api.GraphQL;
@@ -12,8 +11,5 @@ public static class GraphQLServiceCollectionExtensions
             .AddGraphQLServer()
             .AddQueryType<CommentQueries>()
             .AddMutationType<CommentMutations>()
-            .AddDataLoader<AuthorByIdDataLoader>()
-            .AddDataLoader<AttachmentByCommentIdDataLoader>()
-            .AddDataLoader<RepliesByParentDataLoader>()
             .AddMaxExecutionDepthRule(MaxQueryDepth);
 }

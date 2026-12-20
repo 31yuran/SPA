@@ -92,7 +92,7 @@ namespace Comments.UnitTests.Caching
                     return Task.FromResult(CreatePage(page: 1));
                 });
 
-            cache.Invalidate();
+            cache.UpdateVersion();
 
             await cache.GetOrCreateAsync(
                 CommentSortField.CreatedAt,
@@ -108,6 +108,13 @@ namespace Comments.UnitTests.Caching
             Assert.Equal(2, factoryCalls);
         }
 
-        private static PagedResult<CommentDto> CreatePage(int page) => new([], page, 25, 0, 0);
+        private static PagedResult<CommentDto> CreatePage(int page) => new()
+        {
+            Items = Array.Empty<CommentDto>(),
+            Page = page,
+            PageSize = 25,
+            TotalCount = 0,
+            TotalPages = 0
+        };
     }
 }

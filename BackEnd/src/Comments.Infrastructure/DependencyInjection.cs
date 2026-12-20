@@ -29,9 +29,7 @@ public static class DependencyInjection
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
         services.AddDbContext<CommentsDbContext>(options =>
-            options.UseNpgsql(
-                connectionString,
-                npgsql => npgsql.MigrationsAssembly(typeof(CommentsDbContext).Assembly.FullName)));
+            options.UseNpgsql(connectionString));
 
         services.AddMemoryCache();
         if (!string.IsNullOrWhiteSpace(redisConnectionString))
@@ -53,25 +51,12 @@ public static class DependencyInjection
         if (rabbitMqOptions is not null && !string.IsNullOrWhiteSpace(rabbitMqOptions.Host))
         {
             services.AddSingleton(rabbitMqOptions);
-            services.AddSingleton<ICommentMessagePublisher, RabbitMqCommentPublisher>();
+            services.AddSingleton<IRabbitMQPublisher, RabbitMQPublisher>();
         }
         else
         {
-            services.AddSingleton<ICommentMessagePublisher, NoOpCommentMessagePublisher>();
+            services.AddSingleton<IRabbitMQPublisher, NoOpRabbitMQPublisher>();
         }
-
-        //if (!string.IsNullOrWhiteSpace(elasticsearchUrl))
-        //{
-        //    services.AddHttpClient<ICommentSearchService, ElasticsearchCommentSearchService>(client =>
-        //    {
-        //        client.BaseAddress = new Uri(elasticsearchUrl);
-        //        client.Timeout = TimeSpan.FromSeconds(5);
-        //    });
-        //}
-        //else
-        //{
-        //    services.AddSingleton<ICommentSearchService, NoOpCommentSearchService>();
-        //}
 
         services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
         services.AddSingleton<IImageAttachmentProcessor, ImageAttachmentProcessor>();
@@ -79,21 +64,18 @@ public static class DependencyInjection
         services.AddSingleton<IAttachmentStorage>(_ => new LocalDiskAttachmentStorage(uploadsDirectory));
         services.AddScoped<ICommentRepository, EfCommentRepository>();
 
-        services.AddSingleton<ICommentPostProcessQueue, ChannelCommentPostProcessQueue>();
-        services.AddScoped<IParentReplyNotifier, ParentReplyNotifier>();
+        services.AddSingleton<ICommentPostProcessQueue, CommentPostProcessQueue>();
         services.AddHostedService<CommentPostProcessWorker>();
 
 
         return services;
     }
 
-    public static IServiceCollection AddCommentSearch(
-        this IServiceCollection services,
-        string? elasticsearchUrl = null)
+    public static IServiceCollection AddCommentSearch( this IServiceCollection services, string? elasticsearchUrl = null)
     {
         if (!string.IsNullOrWhiteSpace(elasticsearchUrl))
         {
-            services.AddHttpClient<ICommentSearchService, ElasticsearchCommentSearchService>(client =>
+            services.AddHttpClient<ICommentSearchService, CommentSearchService>(client =>
             {
                 client.BaseAddress = new Uri(elasticsearchUrl);
                 client.Timeout = TimeSpan.FromSeconds(5);
@@ -107,12 +89,15 @@ public static class DependencyInjection
         return services;
     }
 
-    public static async Task ApplyDatabaseMigrationsAsync(
+    public static async Task EnsureDatabaseCreatedAsync(
         this IServiceProvider services,
         CancellationToken cancellationToken = default)
     {
         using var scope = services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<CommentsDbContext>();
-        await dbContext.Database.MigrateAsync(cancellationToken);
+
+        //await dbContext.Database.EnsureDeletedAsync();
+
+        await dbContext.Database.EnsureCreatedAsync(cancellationToken);
     }
 }

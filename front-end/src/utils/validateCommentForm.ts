@@ -9,13 +9,10 @@ export interface CommentFormFields {
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_TEXT_BYTES = 100 * 1024
-const ALLOWED_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.gif'])
+const ALLOWED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif']
 
 const USER_NAME_REGEX = /^[a-zA-Z0-9]+$/
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const ALLOWED_TAGS = new Set(['a', 'code', 'i', 'strong'])
-const BARE_AMPERSAND_REGEX =
-  /&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/g
 
 export function isValidHttpUrl(value: string): boolean {
   try {
@@ -24,53 +21,6 @@ export function isValidHttpUrl(value: string): boolean {
   } catch {
     return false
   }
-}
-
-export function validateCommentXhtmlClient(rawText: string): string | null {
-  if (!rawText.trim()) {
-    return 'Введите текст комментария.'
-  }
-
-  if (typeof DOMParser === 'undefined') {
-    return null
-  }
-
-  const normalized = rawText.replace(BARE_AMPERSAND_REGEX, '&amp;')
-  const doc = new DOMParser().parseFromString(
-    `<root>${normalized}</root>`,
-    'application/xml',
-  )
-
-  const parserError = doc.querySelector('parsererror')
-  if (parserError) {
-    return 'Невалидный XHTML: проверьте, что все теги корректно закрыты и вложены.'
-  }
-
-  const elements = doc.documentElement.querySelectorAll('*')
-  for (const el of elements) {
-    const tag = el.tagName
-    if (!ALLOWED_TAGS.has(tag)) {
-      return `Тег <${tag}> запрещён. Разрешены только <a>, <code>, <i>, <strong>.`
-    }
-
-    if (tag !== 'a' && el.attributes.length > 0) {
-      return `У тега <${tag}> не должно быть атрибутов.`
-    }
-
-    if (tag === 'a') {
-      const href = el.getAttribute('href')
-      if (!href || !isValidHttpUrl(href)) {
-        return 'Тег <a> должен содержать корректный href (http:// или https://).'
-      }
-      for (const attr of el.attributes) {
-        if (attr.name !== 'href' && attr.name !== 'title') {
-          return `Атрибут '${attr.name}' запрещён у тега <a>.`
-        }
-      }
-    }
-  }
-
-  return null
 }
 
 export function validateAttachmentFile(file: File | null | undefined): string | null {
@@ -88,7 +38,7 @@ export function validateAttachmentFile(file: File | null | undefined): string | 
     return null
   }
 
-  if (ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
+  if (ALLOWED_IMAGE_EXTENSIONS.includes(ext)) {
     if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
       return 'Размер изображения не должен превышать 5 MB.'
     }
@@ -128,9 +78,8 @@ export function validateCommentForm(
     errors.captchaCode = ['Введите код с картинки.']
   }
 
-  const textError = validateCommentXhtmlClient(fields.text)
-  if (textError) {
-    errors.text = [textError]
+  if (!fields.text.trim()) {
+    errors.text = ['Введите текст комментария.']
   }
 
   const attachmentError = validateAttachmentFile(fields.attachment)

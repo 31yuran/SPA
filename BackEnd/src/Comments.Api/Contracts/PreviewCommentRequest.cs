@@ -1,3 +1,6 @@
 namespace Comments.Api.Contracts;
 
-public record PreviewCommentRequest(string Text);
+public class PreviewCommentRequest
+{
+    public string Text { get; set; } = string.Empty;
+}

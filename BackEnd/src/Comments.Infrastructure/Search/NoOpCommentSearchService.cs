@@ -20,5 +20,5 @@ public class NoOpCommentSearchService : ICommentSearchService
         string query,
         int limit = 20,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<CommentSearchHitDto>>([]);
+        Task.FromResult<IReadOnlyList<CommentSearchHitDto>>(Array.Empty<CommentSearchHitDto>());
 }

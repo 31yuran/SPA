@@ -5,8 +5,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Comments.Infrastructure.DB.Repositories;
 
-public class EfCommentRepository(CommentsDbContext dbContext) : ICommentRepository
+public class EfCommentRepository : ICommentRepository
 {
+    private readonly CommentsDbContext _dbContext;
+
+    public EfCommentRepository(CommentsDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
     public async Task<PagedResult<CommentDto>> GetPageAsync(
         CommentSortField sortBy,
         SortDirection sortDir,
@@ -14,7 +21,7 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
         int pageSize,
         CancellationToken cancellationToken = default)
     {
-        var rootQuery = dbContext.Comments
+        var rootQuery = _dbContext.Comments
             .AsNoTracking()
             .Where(c => c.ParentId == null);
 
@@ -23,7 +30,14 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
 
         if (totalCount == 0)
         {
-            return new PagedResult<CommentDto>([], page, pageSize, 0, 0);
+            return new PagedResult<CommentDto>
+            {
+                Items = Array.Empty<CommentDto>(),
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = 0,
+                TotalPages = 0
+            };
         }
 
         var orderedRoots = ApplySorting(rootQuery, sortBy, sortDir);
@@ -37,12 +51,19 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
 
         if (roots.Count == 0)
         {
-            return new PagedResult<CommentDto>([], page, pageSize, totalCount, totalPages);
+            return new PagedResult<CommentDto>
+            {
+                Items = Array.Empty<CommentDto>(),
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = totalCount,
+                TotalPages = totalPages
+            };
         }
 
         var rootIds = roots.Select(r => r.Id).ToList();
 
-        var replies = await dbContext.Comments
+        var replies = await _dbContext.Comments
             .AsNoTracking()
             .Where(c => c.RootId != null && rootIds.Contains(c.RootId.Value))
             .Include(c => c.Author)
@@ -60,42 +81,45 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
             .Select(root => MapToThreadDto(root, repliesByParent))
             .ToList();
 
-        return new PagedResult<CommentDto>(items, page, pageSize, totalCount, totalPages);
+        return new PagedResult<CommentDto>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+            TotalPages = totalPages
+        };
     }
 
     public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-        dbContext.Comments.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-
-    public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        return dbContext.Comments.AsNoTracking().Include(c => c.Author)
-             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-    }
+        _dbContext.Comments.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
     public async Task AddAsync(
         ClientIdentity author,
         Comment comment,
         CancellationToken cancellationToken = default)
     {
-        dbContext.ClientIdentities.Add(author);
-        dbContext.Comments.Add(comment);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        _dbContext.ClientIdentities.Add(author);
+        _dbContext.Comments.Add(comment);
+        await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
     public Task<AttachmentDownloadDto?> GetAttachmentByIdAsync(
         Guid attachmentId,
         CancellationToken cancellationToken = default) =>
-        dbContext.Attachments
+        _dbContext.Attachments
             .AsNoTracking()
             .Where(a => a.Id == attachmentId)
-            .Select(a => new AttachmentDownloadDto(
-                a.Id,
-                a.OriginalFileName,
-                a.StoredFileName,
-                a.ContentType))
+            .Select(a => new AttachmentDownloadDto
+            {
+                Id = a.Id,
+                OriginalFileName = a.OriginalFileName,
+                StoredFileName = a.StoredFileName,
+                ContentType = a.ContentType
+            })
             .FirstOrDefaultAsync(cancellationToken);
 
-    public static IOrderedQueryable<Comment> ApplySorting(
+    private static IOrderedQueryable<Comment> ApplySorting(
         IQueryable<Comment> query,
         CommentSortField sortBy,
         SortDirection sortDir) => (sortBy, sortDir) switch
@@ -120,31 +144,35 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
     {
         var childReplies = repliesByParent.TryGetValue(comment.Id, out var children)
             ? children.Select(child => MapToThreadDto(child, repliesByParent)).ToList()
-            : [];
+            : new List<CommentDto>();
 
         var attachmentDto = comment.Attachment is null
             ? null
-            : new AttachmentDto(
-                comment.Attachment.Id,
-                comment.Attachment.AttachmentType,
-                comment.Attachment.OriginalFileName,
-                comment.Attachment.ContentType,
-                comment.Attachment.SizeBytes,
-                comment.Attachment.Width,
-                comment.Attachment.Height,
-                $"/api/attachments/{comment.Attachment.Id}");
+            : new AttachmentDto
+            {
+                Id = comment.Attachment.Id,
+                Type = comment.Attachment.AttachmentType,
+                OriginalFileName = comment.Attachment.OriginalFileName,
+                ContentType = comment.Attachment.ContentType,
+                SizeBytes = comment.Attachment.SizeBytes,
+                Width = comment.Attachment.Width,
+                Height = comment.Attachment.Height,
+                Url = $"/api/attachments/{comment.Attachment.Id}"
+            };
 
-        return new CommentDto(
-            comment.Id,
-            comment.ParentId,
-            comment.RootId,
-            comment.Author.UserName,
-            comment.Author.Email,
-            comment.Author.HomePage,
-            comment.SanitizedHtml,
-            comment.Depth,
-            comment.CreatedAt,
-            attachmentDto,
-            childReplies);
+        return new CommentDto
+        {
+            Id = comment.Id,
+            ParentId = comment.ParentId,
+            RootId = comment.RootId,
+            UserName = comment.Author.UserName,
+            Email = comment.Author.Email,
+            HomePage = comment.Author.HomePage,
+            SanitizedHtml = comment.SanitizedHtml,
+            Depth = comment.Depth,
+            CreatedAt = comment.CreatedAt,
+            Attachment = attachmentDto,
+            Replies = childReplies
+        };
     }
 }

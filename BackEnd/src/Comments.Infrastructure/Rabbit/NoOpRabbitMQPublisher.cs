@@ -3,7 +3,7 @@ using Comments.Application.Comments.Interfaces;
 
 namespace Comments.Infrastructure.Rabbit;
 
-public sealed class NoOpCommentMessagePublisher : ICommentMessagePublisher
+public sealed class NoOpRabbitMQPublisher : IRabbitMQPublisher
 {
     public Task PublishCommentCreatedAsync(
         CommentCreatedEvent message,

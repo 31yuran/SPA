@@ -2,7 +2,7 @@
 
 namespace Comments.Application.Comments.Interfaces;
 
-public interface ICommentMessagePublisher
+public interface IRabbitMQPublisher
 {
     Task PublishCommentCreatedAsync(CommentCreatedEvent message, CancellationToken cancellationToken = default);
 }

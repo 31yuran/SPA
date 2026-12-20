@@ -2,13 +2,19 @@
 
 namespace Comments.Infrastructure.Captcha;
 
-public sealed class MemoryCaptchaStore(IMemoryCache cache) : ICaptchaStore
+public sealed class MemoryCaptchaStore : ICaptchaStore
 {
-    private readonly Lock _lock = new();
+    private readonly IMemoryCache _cache;
+    private readonly object _lock = new();
+
+    public MemoryCaptchaStore(IMemoryCache cache)
+    {
+        _cache = cache;
+    }
 
     public void Save(Guid captchaId, string code, DateTime expiresAtUtc)
     {
-        cache.Set(BuildKey(captchaId), code, new MemoryCacheEntryOptions
+        _cache.Set(BuildKey(captchaId), code, new MemoryCacheEntryOptions
         {
             AbsoluteExpiration = expiresAtUtc
         });
@@ -19,12 +25,12 @@ public sealed class MemoryCaptchaStore(IMemoryCache cache) : ICaptchaStore
         var key = BuildKey(captchaId);
         lock (_lock)
         {
-            if (!cache.TryGetValue(key, out string? code))
+            if (!_cache.TryGetValue(key, out string? code))
             {
                 return null;
             }
 
-            cache.Remove(key);
+            _cache.Remove(key);
             return code;
         }
     }

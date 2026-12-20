@@ -1,4 +1,4 @@
-import type {
+import {
   CommentSortField,
   CommentThreadDto,
   SortDirection,
@@ -24,12 +24,6 @@ const SORTABLE_COLUMNS: { field: CommentSortField; label: string }[] = [
 ]
 
 function extractPlainTextPreview(sanitizedHtml: string): string {
-  if (typeof DOMParser !== 'undefined') {
-    const doc = new DOMParser().parseFromString(sanitizedHtml, 'text/html')
-    const text = doc.body.textContent ?? ''
-    return text.length > 140 ? `${text.slice(0, 140)}…` : text
-  }
-
   const stripped = sanitizedHtml.replace(/<[^>]*>/g, '')
   return stripped.length > 140 ? `${stripped.slice(0, 140)}…` : stripped
 }

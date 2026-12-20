@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Comments.UnitTests.Search;
 
-public class ElasticsearchCommentSearchServiceTests
+public class CommentSearchServiceTests
 {
     [Fact]
     public async Task IndexAsync_StripsHtmlAndSendsPutToElasticDocEndpoint()
@@ -21,9 +21,9 @@ public class ElasticsearchCommentSearchServiceTests
         });
 
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:9200") };
-        var service = new ElasticsearchCommentSearchService(client, NullLogger<ElasticsearchCommentSearchService>.Instance);
+        var service = new CommentSearchService(client, NullLogger<CommentSearchService>.Instance);
 
-        var id = Guid.CreateVersion7();
+        var id = Guid.NewGuid();
         await service.IndexAsync(id, null, null, "Alice", "alice@example.com", "<strong>Hello</strong> &amp; world", DateTime.UtcNow);
 
         Assert.Equal($"/comments/_doc/{id:D}", capturedPath);
@@ -39,10 +39,10 @@ public class ElasticsearchCommentSearchServiceTests
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
 
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:9200") };
-        var service = new ElasticsearchCommentSearchService(client, NullLogger<ElasticsearchCommentSearchService>.Instance);
+        var service = new CommentSearchService(client, NullLogger<CommentSearchService>.Instance);
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            service.IndexAsync(Guid.CreateVersion7(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
+            service.IndexAsync(Guid.NewGuid(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
     }
 
     [Fact]
@@ -52,16 +52,16 @@ public class ElasticsearchCommentSearchServiceTests
             Task.FromException<HttpResponseMessage>(new HttpRequestException("Connection refused")));
 
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:9200") };
-        var service = new ElasticsearchCommentSearchService(client, NullLogger<ElasticsearchCommentSearchService>.Instance);
+        var service = new CommentSearchService(client, NullLogger<CommentSearchService>.Instance);
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            service.IndexAsync(Guid.CreateVersion7(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
+            service.IndexAsync(Guid.NewGuid(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
     }
 
     [Fact]
     public async Task SearchAsync_ParsesHitsAndHighlight()
     {
-        var commentId = Guid.CreateVersion7();
+        var commentId = Guid.NewGuid();
         var responseJson = $$"""
         {
           "hits": {
@@ -91,7 +91,7 @@ public class ElasticsearchCommentSearchServiceTests
         }));
 
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:9200") };
-        var service = new ElasticsearchCommentSearchService(client, NullLogger<ElasticsearchCommentSearchService>.Instance);
+        var service = new CommentSearchService(client, NullLogger<CommentSearchService>.Instance);
 
         var hits = await service.SearchAsync("Elasticsearch");
 
@@ -101,12 +101,18 @@ public class ElasticsearchCommentSearchServiceTests
         Assert.Equal("Hello <mark>Elasticsearch</mark> world", hit.HighlightedText);
     }
 
-    private sealed class StubHttpMessageHandler(
-        Func<HttpRequestMessage, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+    private sealed class StubHttpMessageHandler : HttpMessageHandler
     {
+        private readonly Func<HttpRequestMessage, Task<HttpResponseMessage>> _responder;
+
+        public StubHttpMessageHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> responder)
+        {
+            _responder = responder;
+        }
+
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken) =>
-            responder(request);
+            _responder(request);
     }
 }

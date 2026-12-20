@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { fetchComments, searchComments } from './api/commentsApi'
-import type {
+import {
   AttachmentDto,
   CommentSearchHitDto,
   CommentSortField,
@@ -29,88 +29,55 @@ function App() {
   const [sortBy, setSortBy] = useState<CommentSortField>('createdAt')
   const [sortDir, setSortDir] = useState<SortDirection>('desc')
   const [page, setPage] = useState(1)
-  const [reloadKey, setReloadKey] = useState(0)
+  const [reloadCount, setReloadCount] = useState(0)
   const [replyTarget, setReplyTarget] = useState<CommentThreadDto | null>(null)
   const [activeAttachment, setActiveAttachment] = useState<AttachmentDto | null>(null)
 
   const [data, setData] = useState<PagedResult<CommentThreadDto>>(EMPTY_RESULT)
-  const [settledKey, setSettledKey] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const [newCommentsCount, setNewCommentsCount] = useState(0)
-  const ownCreatedIdsRef = useRef<Set<string>>(new Set())
 
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<CommentSearchHitDto[]>([])
   const [isSearching, setIsSearching] = useState(false)
 
-
-
-  const requestKey = `${sortBy}:${sortDir}:${page}:${reloadKey}`
-  const isLoading = settledKey !== requestKey
-
   useEffect(() => {
-    const controller = new AbortController()
+    let cancelled = false
 
-    fetchComments(
-      { sortBy, sortDir, page, pageSize: PAGE_SIZE },
-      controller.signal,
-    )
-      .then((result) => {
-        setData(result)
-        setError(null)
-        setSettledKey(requestKey)
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) {
-          return
+    async function loadComments() {
+      setIsLoading(true)
+      try {
+        const result = await fetchComments({
+          sortBy,
+          sortDir,
+          page,
+          pageSize: PAGE_SIZE,
+        })
+        if (!cancelled) {
+          setData(result)
+          setError(null)
         }
-        const message =
-          err instanceof Error ? err.message : 'Ошибка загрузки комментариев'
-        setError(message)
-        setSettledKey(requestKey)
-      })
-
-    return () => controller.abort()
-  }, [sortBy, sortDir, page, requestKey])
-
-  const handleSortChange = useCallback(
-    (field: CommentSortField) => {
-      if (field === sortBy) {
-        setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'))
-      } else {
-        setSortBy(field)
-        setSortDir(field === 'createdAt' ? 'desc' : 'asc')
+      } catch (err) {
+        if (!cancelled) {
+          const message =
+            err instanceof Error ? err.message : 'Ошибка загрузки комментариев'
+          setError(message)
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
-      setPage(1)
-    },
-    [sortBy],
-  )
+    }
 
-  const handleReply = useCallback((comment: CommentThreadDto) => {
-    setReplyTarget((prev) => {
-      const next = prev?.id === comment.id ? null : comment
-      if (next) {
-        document
-          .getElementById('comment-form-section')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      }
-      return next
-    })
-  }, [])
+    loadComments()
 
-  const handleCommentCreated = useCallback((createdCommentId: string) => {
-    ownCreatedIdsRef.current.add(createdCommentId)
-    setNewCommentsCount(0)
-    setPage(1)
-    setReloadKey((k) => k + 1)
-  }, [])
-
-  const handleShowNewComments = useCallback(() => {
-    setNewCommentsCount(0)
-    setPage(1)
-    setReloadKey((k) => k + 1)
-  }, [])
+    return () => {
+      cancelled = true
+    }
+  }, [sortBy, sortDir, page, reloadCount])
 
   useEffect(() => {
     const connection = new HubConnectionBuilder()
@@ -119,55 +86,84 @@ function App() {
       .configureLogging(LogLevel.Warning)
       .build()
 
-    connection.on(
-      'CommentCreated',
-      (payload: { commentId: string; authorUserName: string }) => {
-        if (ownCreatedIdsRef.current.delete(payload.commentId)) {
-          return
-        }
-        setNewCommentsCount((count) => count + 1)
-      },
-    )
-
-    void connection.start().catch(() => {
-      // Игнорируем отмену подключения при размонтировании в React StrictMode
+    connection.on('CommentCreated', () => {
+      setNewCommentsCount((count) => count + 1)
     })
+
+    connection.start().catch(() => {})
 
     return () => {
       connection.off('CommentCreated')
-      void connection.stop()
+      connection.stop()
     }
   }, [])
 
-    useEffect(() => {
+  useEffect(() => {
     const trimmed = searchQuery.trim()
     if (!trimmed) {
-      setSearchResults([])
-      setIsSearching(false)
       return
     }
 
-    const controller = new AbortController()
-    const timer = window.setTimeout(() => {
+    let cancelled = false
+    const timer = window.setTimeout(async () => {
       setIsSearching(true)
-      searchComments(trimmed, 20, controller.signal)
-        .then((hits) => {
+      try {
+        const hits = await searchComments(trimmed, 20)
+        if (!cancelled) {
           setSearchResults(hits)
+        }
+      } catch {
+        if (!cancelled) {
+          setSearchResults([])
+        }
+      } finally {
+        if (!cancelled) {
           setIsSearching(false)
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) {
-            setIsSearching(false)
-          }
-        })
+        }
+      }
     }, 350)
 
     return () => {
+      cancelled = true
       window.clearTimeout(timer)
-      controller.abort()
     }
   }, [searchQuery])
 
+  function handleSearchInput(value: string) {
+    setSearchQuery(value)
+    if (!value.trim()) {
+      setSearchResults([])
+      setIsSearching(false)
+    }
+  }
+
+  function handleSortChange(field: CommentSortField) {
+    if (field === sortBy) {
+      setSortDir(sortDir === 'desc' ? 'asc' : 'desc')
+    } else {
+      setSortBy(field)
+      setSortDir(field === 'createdAt' ? 'desc' : 'asc')
+    }
+    setPage(1)
+  }
+
+  function handleReply(comment: CommentThreadDto) {
+    if (replyTarget?.id === comment.id) {
+      setReplyTarget(null)
+      return
+    }
+
+    setReplyTarget(comment)
+    document
+      .getElementById('comment-form-section')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  function handleRefreshComments() {
+    setNewCommentsCount(0)
+    setPage(1)
+    setReloadCount((count) => count + 1)
+  }
 
   return (
     <main className="container">
@@ -178,7 +174,7 @@ function App() {
       <CommentForm
         replyTarget={replyTarget}
         onCancelReply={() => setReplyTarget(null)}
-        onCommentCreated={handleCommentCreated}
+        onCommentCreated={handleRefreshComments}
       />
 
       {error && (
@@ -187,7 +183,7 @@ function App() {
           <button
             type="button"
             className="retry-button"
-            onClick={() => setReloadKey((k) => k + 1)}
+            onClick={() => setReloadCount((count) => count + 1)}
           >
             Повторить
           </button>
@@ -199,7 +195,7 @@ function App() {
           <input
             type="search"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => handleSearchInput(e.target.value)}
             placeholder="Поиск по тексту, имени или email..."
             aria-label="Поиск по комментариям"
           />
@@ -207,7 +203,7 @@ function App() {
             <button
               type="button"
               className="retry-button"
-              onClick={() => setSearchQuery('')}
+              onClick={() => handleSearchInput('')}
             >
               Очистить
             </button>
@@ -270,7 +266,7 @@ function App() {
         </section>
       )}
 
-        {newCommentsCount > 0 && (
+      {newCommentsCount > 0 && (
         <div className="realtime-banner" role="status">
           <span>
             Появились новые комментарии ({newCommentsCount})
@@ -278,7 +274,7 @@ function App() {
           <button
             type="button"
             className="retry-button"
-            onClick={handleShowNewComments}
+            onClick={handleRefreshComments}
           >
             Показать
           </button>

@@ -69,7 +69,7 @@ public class ImageSharpCaptchaServiceTests
         var service = new ImageSharpCaptchaService(new MemoryCaptchaStore(cache));
 
         Assert.False(service.ValidateAndConsume(Guid.Empty, "ABC123"));
-        Assert.False(service.ValidateAndConsume(Guid.CreateVersion7(), "ABC123"));
-        Assert.False(service.ValidateAndConsume(Guid.CreateVersion7(), "   "));
+        Assert.False(service.ValidateAndConsume(Guid.NewGuid(), "ABC123"));
+        Assert.False(service.ValidateAndConsume(Guid.NewGuid(), "   "));
     }
 }

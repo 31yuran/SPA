@@ -2,11 +2,13 @@ using System.Text.RegularExpressions;
 
 namespace Comments.Application.Security;
 
-public static partial class InputValidationPatterns
+public static class InputValidationPatterns
 {
-    [GeneratedRegex(@"^[a-zA-Z0-9]+$", RegexOptions.CultureInvariant)]
-    public static partial Regex UserNameRegex();
+    public static readonly Regex UserNameRegex = new(
+        @"^[a-zA-Z0-9]+$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    [GeneratedRegex(@"&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)", RegexOptions.CultureInvariant)]
-    public static partial Regex BareAmpersandRegex();
+    public static readonly Regex BareAmpersandRegex = new(
+        @"&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
 }
