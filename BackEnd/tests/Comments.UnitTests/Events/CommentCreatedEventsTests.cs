@@ -24,7 +24,7 @@ public class CommentCreatedEventsTests
         var realtime = new RecordingRealtimeNotifier();
         var messagePublisher = new RecordingMessagePublisher();
         services.AddScoped<ICommentRealtimeNotifier>(_ => realtime);
-        services.AddScoped<ICommentMessagePublisher>(_ => messagePublisher);
+        services.AddScoped<IRabbitMQPublisher>(_ => messagePublisher);
         services.AddScoped<IEventHandler<CommentCreatedEvent>, CommentRealtimeNotifierHandler>();
         services.AddScoped<IEventHandler<CommentCreatedEvent>, PublishCommentCreatedToRabbitMqHandler>();
 
@@ -72,7 +72,7 @@ public class CommentCreatedEventsTests
         services.AddScoped<ICommentsCache, RecordingCommentsCache>();
         services.AddScoped<ICommentPostProcessQueue, RecordingQueue>();
         services.AddScoped<ICommentRealtimeNotifier, RecordingRealtimeNotifier>();
-        services.AddScoped<ICommentMessagePublisher, RecordingMessagePublisher>();
+        services.AddScoped<IRabbitMQPublisher, RecordingMessagePublisher>();
 
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -146,7 +146,7 @@ public class CommentCreatedEventsTests
         }
     }
 
-    private class RecordingMessagePublisher : ICommentMessagePublisher
+    private class RecordingMessagePublisher : IRabbitMQPublisher
     {
         public List<CommentCreatedEvent> Published { get; } = new();
 

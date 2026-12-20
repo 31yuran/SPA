@@ -89,9 +89,9 @@ namespace Comments.Application.Comments.Events
 
     public class PublishCommentCreatedToRabbitMqHandler : IEventHandler<CommentCreatedEvent>
     {
-        private readonly ICommentMessagePublisher _messagePublisher;
+        private readonly IRabbitMQPublisher _messagePublisher;
 
-        public PublishCommentCreatedToRabbitMqHandler(ICommentMessagePublisher messagePublisher)
+        public PublishCommentCreatedToRabbitMqHandler(IRabbitMQPublisher messagePublisher)
         {
             _messagePublisher = messagePublisher;
         }

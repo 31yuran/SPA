@@ -51,11 +51,11 @@ public static class DependencyInjection
         if (rabbitMqOptions is not null && !string.IsNullOrWhiteSpace(rabbitMqOptions.Host))
         {
             services.AddSingleton(rabbitMqOptions);
-            services.AddSingleton<ICommentMessagePublisher, RabbitMqCommentPublisher>();
+            services.AddSingleton<IRabbitMQPublisher, RabbitMQPublisher>();
         }
         else
         {
-            services.AddSingleton<ICommentMessagePublisher, NoOpCommentMessagePublisher>();
+            services.AddSingleton<IRabbitMQPublisher, NoOpRabbitMQPublisher>();
         }
 
         services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
