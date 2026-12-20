@@ -80,3 +80,22 @@ export interface CommentSearchHitDto {
   createdAt: string
 }
 
+export interface CommentFilterValues {
+  userName: string
+  email: string
+  dateFrom: string
+  dateTo: string
+}
+
+export interface FilterCommentsGraphQlParams extends FetchCommentsParams {
+  userName?: string
+  email?: string
+  dateFrom?: string
+  dateTo?: string
+}
+
+export interface GraphQlExecutedQuery {
+  query: string
+  variables: Record<string, unknown>
+}
+
