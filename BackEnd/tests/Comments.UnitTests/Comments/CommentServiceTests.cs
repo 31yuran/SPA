@@ -23,12 +23,10 @@ public class CommentServiceTests
         var storage = new FakeAttachmentStorage();
         var service = CreateService(repository, captcha, storage);
 
-        var command = CreateValidCommand() with
-        {
-            UserName = "Bad User!",
-            Email = "not-an-email",
-            HomePage = "javascript:alert(1)"
-        };
+        var command = CreateValidCommand();
+        command.UserName = "Bad User!";
+        command.Email = "not-an-email";
+        command.HomePage = "javascript:alert(1)";
 
         var result = await service.CreateAsync(command);
 
@@ -66,10 +64,9 @@ public class CommentServiceTests
         var storage = new FakeAttachmentStorage();
         var service = CreateService(repository, captcha, storage);
 
-        var result = await service.CreateAsync(CreateValidCommand() with
-        {
-            ParentId = Guid.NewGuid()
-        });
+        var command = CreateValidCommand();
+        command.ParentId = Guid.NewGuid();
+        var result = await service.CreateAsync(command);
 
         Assert.False(result.Succeeded);
         Assert.True(result.ParentNotFound);
@@ -87,10 +84,14 @@ public class CommentServiceTests
         var txtBytes = Encoding.UTF8.GetBytes("Sample note");
         await using var txtStream = new MemoryStream(txtBytes);
 
-        var command = CreateValidCommand() with
+        var command = CreateValidCommand();
+        command.Text = "<strong>Hello</strong> & world";
+        command.Attachment = new UploadedAttachmentInput
         {
-            Text = "<strong>Hello</strong> & world",
-            Attachment = new UploadedAttachmentInput(txtStream, "note.txt", "text/plain", txtBytes.Length)
+            ContentStream = txtStream,
+            FileName = "note.txt",
+            ContentType = "text/plain",
+            SizeBytes = txtBytes.Length
         };
 
         var result = await service.CreateAsync(command);
@@ -119,10 +120,9 @@ public class CommentServiceTests
 
         var service = CreateService(repository, captcha, storage);
 
-        var result = await service.CreateAsync(CreateValidCommand() with
-        {
-            ParentId = parentReply.Id
-        });
+        var command = CreateValidCommand();
+        command.ParentId = parentReply.Id;
+        var result = await service.CreateAsync(command);
 
         Assert.True(result.Succeeded);
         Assert.NotNull(result.Comment);
@@ -142,9 +142,13 @@ public class CommentServiceTests
         var txtBytes = "rollback test"u8.ToArray();
         await using var txtStream = new MemoryStream(txtBytes);
 
-        var command = CreateValidCommand() with
+        var command = CreateValidCommand();
+        command.Attachment = new UploadedAttachmentInput
         {
-            Attachment = new UploadedAttachmentInput(txtStream, "rollback.txt", "text/plain", txtBytes.Length)
+            ContentStream = txtStream,
+            FileName = "rollback.txt",
+            ContentType = "text/plain",
+            SizeBytes = txtBytes.Length
         };
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(command));
@@ -210,17 +214,19 @@ public class CommentServiceTests
             new FakeEventPublisher());
 
     private static CreateCommentCommand CreateValidCommand() =>
-        new(
-            UserName: "User123",
-            Email: "user@example.com",
-            HomePage: "https://example.com",
-            CaptchaId: Guid.NewGuid(),
-            CaptchaCode: "ABC123",
-            Text: "Valid comment text",
-            ParentId: null,
-            IpAddress: "127.0.0.1",
-            UserAgent: "TestAgent/1.0",
-            Attachment: null);
+        new()
+        {
+            UserName = "User123",
+            Email = "user@example.com",
+            HomePage = "https://example.com",
+            CaptchaId = Guid.NewGuid(),
+            CaptchaCode = "ABC123",
+            Text = "Valid comment text",
+            ParentId = null,
+            IpAddress = "127.0.0.1",
+            UserAgent = "TestAgent/1.0",
+            Attachment = null
+        };
 
     private class FakeCaptchaService : ICaptchaService
     {
@@ -282,7 +288,14 @@ public class CommentServiceTests
         {
             LastPage = page;
             LastPageSize = pageSize;
-            return Task.FromResult(new PagedResult<CommentDto>(Array.Empty<CommentDto>(), page, pageSize, 0, 0));
+            return Task.FromResult(new PagedResult<CommentDto>
+            {
+                Items = Array.Empty<CommentDto>(),
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = 0,
+                TotalPages = 0
+            });
         }
 
         public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>

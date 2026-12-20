@@ -26,6 +26,6 @@ public class AttachmentsController : ControllerBase
         }
 
         Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return File(attachment.Value.Content, attachment.Value.Metadata.ContentType);
+        return File(attachment.Content, attachment.Metadata.ContentType);
     }
 }

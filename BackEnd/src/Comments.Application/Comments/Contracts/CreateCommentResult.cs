@@ -1,20 +1,39 @@
 namespace Comments.Application.Comments.Contracts;
 
-public record CreateCommentResult(
-    bool Succeeded,
-    bool ParentNotFound,
-    CommentDto? Comment,
-    IReadOnlyDictionary<string, string[]> Errors)
+public class CreateCommentResult
 {
+    public bool Succeeded { get; set; }
+    public bool ParentNotFound { get; set; }
+    public CommentDto? Comment { get; set; }
+    public IReadOnlyDictionary<string, string[]> Errors { get; set; } = new Dictionary<string, string[]>();
+
     public static CreateCommentResult Success(CommentDto comment) =>
-        new(true, false, comment, new Dictionary<string, string[]>());
+        new()
+        {
+            Succeeded = true,
+            ParentNotFound = false,
+            Comment = comment,
+            Errors = new Dictionary<string, string[]>()
+        };
 
     public static CreateCommentResult NotFoundParent(Guid parentId) =>
-        new(false, true, null, new Dictionary<string, string[]>
+        new()
         {
-            ["parentId"] = new[] { $"Parent comment '{parentId}' was not found." }
-        });
+            Succeeded = false,
+            ParentNotFound = true,
+            Comment = null,
+            Errors = new Dictionary<string, string[]>
+            {
+                ["parentId"] = new[] { $"Parent comment '{parentId}' was not found." }
+            }
+        };
 
     public static CreateCommentResult ValidationFailure(IReadOnlyDictionary<string, string[]> errors) =>
-        new(false, false, null, errors);
+        new()
+        {
+            Succeeded = false,
+            ParentNotFound = false,
+            Comment = null,
+            Errors = errors
+        };
 }

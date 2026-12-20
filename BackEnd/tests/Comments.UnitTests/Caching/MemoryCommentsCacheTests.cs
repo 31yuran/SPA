@@ -108,6 +108,13 @@ namespace Comments.UnitTests.Caching
             Assert.Equal(2, factoryCalls);
         }
 
-        private static PagedResult<CommentDto> CreatePage(int page) => new(Array.Empty<CommentDto>(), page, 25, 0, 0);
+        private static PagedResult<CommentDto> CreatePage(int page) => new()
+        {
+            Items = Array.Empty<CommentDto>(),
+            Page = page,
+            PageSize = 25,
+            TotalCount = 0,
+            TotalPages = 0
+        };
     }
 }

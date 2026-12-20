@@ -24,7 +24,7 @@ public interface ICommentService
         CreateCommentCommand command,
         CancellationToken cancellationToken = default);
 
-    Task<(AttachmentDownloadDto Metadata, Stream Content)?> GetAttachmentForDownloadAsync(
+    Task<AttachmentDownloadResult?> GetAttachmentForDownloadAsync(
         Guid attachmentId,
         CancellationToken cancellationToken = default);
 }
@@ -89,7 +89,12 @@ public class CommentService : ICommentService
     public PreviewCommentResult Preview(string rawText)
     {
         var result = _xhtmlValidator.ValidateAndSanitize(rawText);
-        return new PreviewCommentResult(result.IsValid, result.SanitizedHtml, result.Errors);
+        return new PreviewCommentResult
+        {
+            IsValid = result.IsValid,
+            SanitizedHtml = result.SanitizedHtml,
+            Errors = result.Errors
+        };
     }
 
     public async Task<CreateCommentResult> CreateAsync(
@@ -201,33 +206,37 @@ public class CommentService : ICommentService
 
         var attachmentDto = domainAttachment is null
             ? null
-            : new AttachmentDto(
-                domainAttachment.Id,
-                domainAttachment.AttachmentType,
-                domainAttachment.OriginalFileName,
-                domainAttachment.ContentType,
-                domainAttachment.SizeBytes,
-                domainAttachment.Width,
-                domainAttachment.Height,
-                $"/api/attachments/{domainAttachment.Id}");
+            : new AttachmentDto
+            {
+                Id = domainAttachment.Id,
+                Type = domainAttachment.AttachmentType,
+                OriginalFileName = domainAttachment.OriginalFileName,
+                ContentType = domainAttachment.ContentType,
+                SizeBytes = domainAttachment.SizeBytes,
+                Width = domainAttachment.Width,
+                Height = domainAttachment.Height,
+                Url = $"/api/attachments/{domainAttachment.Id}"
+            };
 
-        var dto = new CommentDto(
-            comment.Id,
-            comment.ParentId,
-            comment.RootId,
-            author.UserName,
-            author.Email,
-            author.HomePage,
-            comment.SanitizedHtml,
-            comment.Depth,
-            comment.CreatedAt,
-            attachmentDto,
-            Array.Empty<CommentDto>());
+        var dto = new CommentDto
+        {
+            Id = comment.Id,
+            ParentId = comment.ParentId,
+            RootId = comment.RootId,
+            UserName = author.UserName,
+            Email = author.Email,
+            HomePage = author.HomePage,
+            SanitizedHtml = comment.SanitizedHtml,
+            Depth = comment.Depth,
+            CreatedAt = comment.CreatedAt,
+            Attachment = attachmentDto,
+            Replies = Array.Empty<CommentDto>()
+        };
 
         return CreateCommentResult.Success(dto);
     }
 
-    public async Task<(AttachmentDownloadDto Metadata, Stream Content)?> GetAttachmentForDownloadAsync(
+    public async Task<AttachmentDownloadResult?> GetAttachmentForDownloadAsync(
         Guid attachmentId,
         CancellationToken cancellationToken = default)
     {
@@ -243,7 +252,11 @@ public class CommentService : ICommentService
             return null;
         }
 
-        return (metadata, stream);
+        return new AttachmentDownloadResult
+        {
+            Metadata = metadata,
+            Content = stream
+        };
     }
 
     private Dictionary<string, string[]> ValidateBasicFields(CreateCommentCommand command)

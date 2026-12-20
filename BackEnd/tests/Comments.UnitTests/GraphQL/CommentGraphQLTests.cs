@@ -115,7 +115,16 @@ public class CommentGraphQLTests
         var hitId = Guid.NewGuid();
         var searchService = new StubCommentSearchService(new[]
         {
-            new CommentSearchHitDto(hitId, null, null, "Bob", "bob@example.com", "Found <mark>GraphQL</mark>", DateTime.UtcNow)
+            new CommentSearchHitDto
+            {
+                CommentId = hitId,
+                ParentId = null,
+                RootId = null,
+                UserName = "Bob",
+                Email = "bob@example.com",
+                HighlightedText = "Found <mark>GraphQL</mark>",
+                CreatedAt = DateTime.UtcNow
+            }
         });
 
         await using var provider = BuildGraphQLServiceProvider($"gql-search-{Guid.NewGuid()}", searchService);
@@ -224,7 +233,12 @@ public class CommentGraphQLTests
         public PreviewCommentResult Preview(string rawText)
         {
             var res = _validator.ValidateAndSanitize(rawText);
-            return new PreviewCommentResult(res.IsValid, res.SanitizedHtml, res.Errors);
+            return new PreviewCommentResult
+            {
+                IsValid = res.IsValid,
+                SanitizedHtml = res.SanitizedHtml,
+                Errors = res.Errors
+            };
         }
 
         public Task<PagedResult<CommentDto>> GetCommentsAsync(
@@ -240,7 +254,7 @@ public class CommentGraphQLTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public Task<(AttachmentDownloadDto Metadata, Stream Content)?> GetAttachmentForDownloadAsync(
+        public Task<AttachmentDownloadResult?> GetAttachmentForDownloadAsync(
             Guid attachmentId,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

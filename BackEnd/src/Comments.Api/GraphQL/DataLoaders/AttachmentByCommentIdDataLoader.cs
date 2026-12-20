@@ -30,15 +30,17 @@ public sealed class AttachmentByCommentIdDataLoader : BatchDataLoader<Guid, Atta
             .Select(a => new
             {
                 a.CommentId,
-                Item = new AttachmentGraphType(
-                    a.Id,
-                    a.AttachmentType,
-                    a.OriginalFileName,
-                    a.ContentType,
-                    a.SizeBytes,
-                    a.Width,
-                    a.Height,
-                    $"/api/attachments/{a.Id}")
+                Item = new AttachmentGraphType
+                {
+                    Id = a.Id,
+                    AttachmentType = a.AttachmentType,
+                    OriginalFileName = a.OriginalFileName,
+                    ContentType = a.ContentType,
+                    SizeBytes = a.SizeBytes,
+                    Width = a.Width,
+                    Height = a.Height,
+                    DownloadUrl = $"/api/attachments/{a.Id}"
+                }
             })
             .ToDictionaryAsync(x => x.CommentId, x => x.Item, cancellationToken);
     }

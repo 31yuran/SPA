@@ -10,6 +10,11 @@ public sealed class CommentMutations
         [Service] ICommentService commentService)
     {
         var result = commentService.Preview(text);
-        return new PreviewCommentPayload(result.IsValid, result.SanitizedHtml, result.Errors);
+        return new PreviewCommentPayload
+        {
+            IsValid = result.IsValid,
+            SanitizedHtml = result.SanitizedHtml,
+            Errors = result.Errors
+        };
     }
 }

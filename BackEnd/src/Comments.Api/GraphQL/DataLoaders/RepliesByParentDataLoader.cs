@@ -32,14 +32,16 @@ public sealed class RepliesByParentDataLoader : GroupedDataLoader<Guid, CommentG
             .Select(c => new
             {
                 ParentId = c.ParentId!.Value,
-                Item = new CommentGraphType(
-                    c.Id,
-                    c.ParentId,
-                    c.RootId,
-                    c.AuthorId,
-                    c.SanitizedHtml,
-                    c.Depth,
-                    c.CreatedAt)
+                Item = new CommentGraphType
+                {
+                    Id = c.Id,
+                    ParentId = c.ParentId,
+                    RootId = c.RootId,
+                    AuthorId = c.AuthorId,
+                    SanitizedHtml = c.SanitizedHtml,
+                    Depth = c.Depth,
+                    CreatedAt = c.CreatedAt
+                }
             })
             .ToListAsync(cancellationToken);
 

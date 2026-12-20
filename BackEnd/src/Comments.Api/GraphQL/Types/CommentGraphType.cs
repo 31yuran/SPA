@@ -3,24 +3,27 @@ using Comments.Domain.Entities;
 
 namespace Comments.Api.GraphQL.Types;
 
-public sealed record CommentGraphType(
-    Guid Id,
-    Guid? ParentId,
-    Guid? RootId,
-    Guid AuthorId,
-    string SanitizedHtml,
-    int Depth,
-    DateTime CreatedAt)
+public class CommentGraphType
 {
+    public Guid Id { get; set; }
+    public Guid? ParentId { get; set; }
+    public Guid? RootId { get; set; }
+    public Guid AuthorId { get; set; }
+    public string SanitizedHtml { get; set; } = string.Empty;
+    public int Depth { get; set; }
+    public DateTime CreatedAt { get; set; }
+
     public static CommentGraphType FromEntity(Comment comment) =>
-        new(
-            comment.Id,
-            comment.ParentId,
-            comment.RootId,
-            comment.AuthorId,
-            comment.SanitizedHtml,
-            comment.Depth,
-            comment.CreatedAt);
+        new()
+        {
+            Id = comment.Id,
+            ParentId = comment.ParentId,
+            RootId = comment.RootId,
+            AuthorId = comment.AuthorId,
+            SanitizedHtml = comment.SanitizedHtml,
+            Depth = comment.Depth,
+            CreatedAt = comment.CreatedAt
+        };
 
     public Task<AuthorGraphType?> GetAuthorAsync(
         AuthorByIdDataLoader loader,

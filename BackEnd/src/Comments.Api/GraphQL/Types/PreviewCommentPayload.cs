@@ -1,6 +1,8 @@
 namespace Comments.Api.GraphQL.Types;
 
-public sealed record PreviewCommentPayload(
-    bool IsValid,
-    string? SanitizedHtml,
-    IReadOnlyList<string> Errors);
+public class PreviewCommentPayload
+{
+    public bool IsValid { get; set; }
+    public string? SanitizedHtml { get; set; }
+    public IReadOnlyList<string> Errors { get; set; } = Array.Empty<string>();
+}

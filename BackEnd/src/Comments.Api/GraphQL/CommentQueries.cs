@@ -34,29 +34,40 @@ public sealed class CommentQueries
 
         if (totalCount == 0)
         {
-            return new CommentsPageGraphType(Array.Empty<CommentGraphType>(), normalizedPage, normalizedPageSize, 0, 0);
+            return new CommentsPageGraphType
+            {
+                Items = Array.Empty<CommentGraphType>(),
+                Page = normalizedPage,
+                PageSize = normalizedPageSize,
+                TotalCount = 0,
+                TotalPages = 0
+            };
         }
 
         var items = await EfCommentRepository
             .ApplySorting(rootQuery, sortBy, sortDir)
             .Skip((normalizedPage - 1) * normalizedPageSize)
             .Take(normalizedPageSize)
-            .Select(c => new CommentGraphType(
-                c.Id,
-                c.ParentId,
-                c.RootId,
-                c.AuthorId,
-                c.SanitizedHtml,
-                c.Depth,
-                c.CreatedAt))
+            .Select(c => new CommentGraphType
+            {
+                Id = c.Id,
+                ParentId = c.ParentId,
+                RootId = c.RootId,
+                AuthorId = c.AuthorId,
+                SanitizedHtml = c.SanitizedHtml,
+                Depth = c.Depth,
+                CreatedAt = c.CreatedAt
+            })
             .ToListAsync(cancellationToken);
 
-        return new CommentsPageGraphType(
-            items,
-            normalizedPage,
-            normalizedPageSize,
-            totalCount,
-            totalPages);
+        return new CommentsPageGraphType
+        {
+            Items = items,
+            Page = normalizedPage,
+            PageSize = normalizedPageSize,
+            TotalCount = totalCount,
+            TotalPages = totalPages
+        };
     }
 
     public Task<CommentGraphType?> GetCommentByIdAsync(
@@ -66,14 +77,16 @@ public sealed class CommentQueries
         dbContext.Comments
             .AsNoTracking()
             .Where(c => c.Id == id)
-            .Select(c => new CommentGraphType(
-                c.Id,
-                c.ParentId,
-                c.RootId,
-                c.AuthorId,
-                c.SanitizedHtml,
-                c.Depth,
-                c.CreatedAt))
+            .Select(c => new CommentGraphType
+            {
+                Id = c.Id,
+                ParentId = c.ParentId,
+                RootId = c.RootId,
+                AuthorId = c.AuthorId,
+                SanitizedHtml = c.SanitizedHtml,
+                Depth = c.Depth,
+                CreatedAt = c.CreatedAt
+            })
             .FirstOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyList<CommentSearchHitDto>> SearchCommentsAsync(

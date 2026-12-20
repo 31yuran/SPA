@@ -128,14 +128,16 @@ public class CommentSearchService : ICommentSearchService
                 highlightedText = fragments[0].GetString() ?? highlightedText;
             }
 
-            results.Add(new CommentSearchHitDto(
-                commentId,
-                parentId,
-                rootId,
-                userName,
-                email,
-                highlightedText,
-                createdAt));
+            results.Add(new CommentSearchHitDto
+            {
+                CommentId = commentId,
+                ParentId = parentId,
+                RootId = rootId,
+                UserName = userName,
+                Email = email,
+                HighlightedText = highlightedText,
+                CreatedAt = createdAt
+            });
         }
 
         return results;

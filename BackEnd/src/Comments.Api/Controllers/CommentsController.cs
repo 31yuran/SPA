@@ -67,23 +67,27 @@ public class CommentsController : ControllerBase
         await using var attachmentStream = request.Attachment?.OpenReadStream();
         var attachmentInput = request.Attachment is null || attachmentStream is null
             ? null
-            : new UploadedAttachmentInput(
-                attachmentStream,
-                request.Attachment.FileName,
-                request.Attachment.ContentType,
-                request.Attachment.Length);
+            : new UploadedAttachmentInput
+            {
+                ContentStream = attachmentStream,
+                FileName = request.Attachment.FileName,
+                ContentType = request.Attachment.ContentType,
+                SizeBytes = request.Attachment.Length
+            };
 
-        var command = new CreateCommentCommand(
-            request.UserName,
-            request.Email,
-            request.HomePage,
-            request.CaptchaId,
-            request.CaptchaCode,
-            request.Text,
-            request.ParentId,
-            HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            Request.Headers.UserAgent.ToString(),
-            attachmentInput);
+        var command = new CreateCommentCommand
+        {
+            UserName = request.UserName,
+            Email = request.Email,
+            HomePage = request.HomePage,
+            CaptchaId = request.CaptchaId,
+            CaptchaCode = request.CaptchaCode,
+            Text = request.Text,
+            ParentId = request.ParentId,
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            UserAgent = Request.Headers.UserAgent.ToString(),
+            Attachment = attachmentInput
+        };
 
         var result = await _commentService.CreateAsync(command, cancellationToken);
 

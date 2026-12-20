@@ -1,8 +1,10 @@
 namespace Comments.Api.GraphQL.Types;
 
-public sealed record CommentsPageGraphType(
-    IReadOnlyList<CommentGraphType> Items,
-    int Page,
-    int PageSize,
-    int TotalCount,
-    int TotalPages);
+public class CommentsPageGraphType
+{
+    public IReadOnlyList<CommentGraphType> Items { get; set; } = Array.Empty<CommentGraphType>();
+    public int Page { get; set; }
+    public int PageSize { get; set; }
+    public int TotalCount { get; set; }
+    public int TotalPages { get; set; }
+}

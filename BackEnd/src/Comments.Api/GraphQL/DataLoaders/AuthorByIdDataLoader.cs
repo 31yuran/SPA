@@ -27,7 +27,13 @@ public sealed class AuthorByIdDataLoader : BatchDataLoader<Guid, AuthorGraphType
         return await dbContext.ClientIdentities
             .AsNoTracking()
             .Where(a => keys.Contains(a.Id))
-            .Select(a => new AuthorGraphType(a.Id, a.UserName, a.Email, a.HomePage))
+            .Select(a => new AuthorGraphType
+            {
+                Id = a.Id,
+                UserName = a.UserName,
+                Email = a.Email,
+                HomePage = a.HomePage
+            })
             .ToDictionaryAsync(a => a.Id, cancellationToken);
     }
 }
