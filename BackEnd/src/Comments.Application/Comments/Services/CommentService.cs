@@ -9,6 +9,26 @@ using MailAddress = System.Net.Mail.MailAddress;
 
 namespace Comments.Application.Comments.Services;
 
+public interface ICommentService
+{
+    Task<PagedResult<CommentDto>> GetCommentsAsync(
+        CommentSortField sortBy,
+        SortDirection sortDir,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default);
+
+    PreviewCommentResult Preview(string rawText);
+
+    Task<CreateCommentResult> CreateAsync(
+        CreateCommentCommand command,
+        CancellationToken cancellationToken = default);
+
+    Task<(AttachmentDownloadDto Metadata, Stream Content)?> GetAttachmentForDownloadAsync(
+        Guid attachmentId,
+        CancellationToken cancellationToken = default);
+}
+
 public class CommentService(
     ICommentRepository commentRepository,
     ICaptchaService captchaService,

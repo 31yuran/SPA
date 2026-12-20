@@ -60,19 +60,6 @@ public static class DependencyInjection
             services.AddSingleton<ICommentMessagePublisher, NoOpCommentMessagePublisher>();
         }
 
-        //if (!string.IsNullOrWhiteSpace(elasticsearchUrl))
-        //{
-        //    services.AddHttpClient<ICommentSearchService, ElasticsearchCommentSearchService>(client =>
-        //    {
-        //        client.BaseAddress = new Uri(elasticsearchUrl);
-        //        client.Timeout = TimeSpan.FromSeconds(5);
-        //    });
-        //}
-        //else
-        //{
-        //    services.AddSingleton<ICommentSearchService, NoOpCommentSearchService>();
-        //}
-
         services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
         services.AddSingleton<IImageAttachmentProcessor, ImageAttachmentProcessor>();
         services.AddSingleton<ITextAttachmentProcessor, TextAttachmentProcessor>();
@@ -87,13 +74,11 @@ public static class DependencyInjection
         return services;
     }
 
-    public static IServiceCollection AddCommentSearch(
-        this IServiceCollection services,
-        string? elasticsearchUrl = null)
+    public static IServiceCollection AddCommentSearch( this IServiceCollection services, string? elasticsearchUrl = null)
     {
         if (!string.IsNullOrWhiteSpace(elasticsearchUrl))
         {
-            services.AddHttpClient<ICommentSearchService, ElasticsearchCommentSearchService>(client =>
+            services.AddHttpClient<ICommentSearchService, CommentSearchService>(client =>
             {
                 client.BaseAddress = new Uri(elasticsearchUrl);
                 client.Timeout = TimeSpan.FromSeconds(5);

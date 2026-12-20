@@ -8,40 +8,24 @@ using Microsoft.Extensions.Logging;
 
 namespace Comments.Infrastructure.Search;
 
-public partial class ElasticsearchCommentSearchService(
-    HttpClient httpClient,
-    ILogger<ElasticsearchCommentSearchService> logger) : ICommentSearchService
+public partial class CommentSearchService(HttpClient httpClient
+    , ILogger<CommentSearchService> logger) : ICommentSearchService
 {
     private const string IndexName = "comments";
 
-    public async Task IndexAsync(
-        Guid commentId,
-        Guid? parentId,
-        Guid? rootId,
-        string userName,
-        string email,
-        string sanitizedHtml,
-        DateTime createdAt,
-        CancellationToken cancellationToken = default)
+    public async Task IndexAsync( Guid commentId, Guid? parentId, Guid? rootId, string userName,
+        string email, string sanitizedHtml, DateTime createdAt, CancellationToken cancellationToken = default)
     {
         var plainText = StripHtml(sanitizedHtml);
         var document = new
         {
-            commentId,
-            parentId,
-            rootId,
-            userName,
-            email,
-            text = plainText,
-            createdAt
+            commentId,parentId, rootId, userName, email, text = plainText, createdAt
         };
 
         //try
         //{
         using var response = await httpClient.PutAsJsonAsync(
-            $"/{IndexName}/_doc/{commentId:D}",
-            document,
-            cancellationToken);
+            $"/{IndexName}/_doc/{commentId:D}", document, cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -59,10 +43,7 @@ public partial class ElasticsearchCommentSearchService(
         //}
     }
 
-    public async Task<IReadOnlyList<CommentSearchHitDto>> SearchAsync(
-        string query,
-        int limit = 20,
-        CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<CommentSearchHitDto>> SearchAsync( string query, int limit = 20, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -92,10 +73,7 @@ public partial class ElasticsearchCommentSearchService(
             }
         };
 
-        using var response = await httpClient.PostAsJsonAsync(
-            $"/{IndexName}/_search",
-            searchRequest,
-            cancellationToken);
+        using var response = await httpClient.PostAsJsonAsync( $"/{IndexName}/_search", searchRequest, cancellationToken);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
@@ -107,7 +85,7 @@ public partial class ElasticsearchCommentSearchService(
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
-        if (!json.RootElement.TryGetProperty("hits", out var hitsRoot) ||
+            if (!json.RootElement.TryGetProperty("hits", out var hitsRoot) ||
             !hitsRoot.TryGetProperty("hits", out var hitsArray))
         {
             return [];

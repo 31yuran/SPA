@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Comments.UnitTests.Search;
 
-public class ElasticsearchCommentSearchServiceTests
+public class CommentSearchServiceTests
 {
     [Fact]
     public async Task IndexAsync_StripsHtmlAndSendsPutToElasticDocEndpoint()
@@ -21,7 +21,7 @@ public class ElasticsearchCommentSearchServiceTests
         });
 
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:9200") };
-        var service = new ElasticsearchCommentSearchService(client, NullLogger<ElasticsearchCommentSearchService>.Instance);
+        var service = new CommentSearchService(client, NullLogger<CommentSearchService>.Instance);
 
         var id = Guid.CreateVersion7();
         await service.IndexAsync(id, null, null, "Alice", "alice@example.com", "<strong>Hello</strong> &amp; world", DateTime.UtcNow);
@@ -39,7 +39,7 @@ public class ElasticsearchCommentSearchServiceTests
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
 
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:9200") };
-        var service = new ElasticsearchCommentSearchService(client, NullLogger<ElasticsearchCommentSearchService>.Instance);
+        var service = new CommentSearchService(client, NullLogger<CommentSearchService>.Instance);
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             service.IndexAsync(Guid.CreateVersion7(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
@@ -52,7 +52,7 @@ public class ElasticsearchCommentSearchServiceTests
             Task.FromException<HttpResponseMessage>(new HttpRequestException("Connection refused")));
 
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:9200") };
-        var service = new ElasticsearchCommentSearchService(client, NullLogger<ElasticsearchCommentSearchService>.Instance);
+        var service = new CommentSearchService(client, NullLogger<CommentSearchService>.Instance);
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             service.IndexAsync(Guid.CreateVersion7(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
@@ -91,7 +91,7 @@ public class ElasticsearchCommentSearchServiceTests
         }));
 
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:9200") };
-        var service = new ElasticsearchCommentSearchService(client, NullLogger<ElasticsearchCommentSearchService>.Instance);
+        var service = new CommentSearchService(client, NullLogger<CommentSearchService>.Instance);
 
         var hits = await service.SearchAsync("Elasticsearch");
 
