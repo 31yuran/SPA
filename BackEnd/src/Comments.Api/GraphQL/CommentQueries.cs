@@ -14,6 +14,35 @@ public class CommentQueries
        return commentService.GetCommentsAsync(sortBy, sortDir, page, pageSize, cancellationToken);
     }
 
+    public Task<PagedResult<CommentDto>> FilterCommentsAsync(
+        [Service] ICommentService commentService,
+        string? userName = null,
+        string? email = null,
+        DateTimeOffset? dateFrom = null,
+        DateTimeOffset? dateTo = null,
+        CommentSortField sortBy = CommentSortField.CreatedAt,
+        SortDirection sortDir = SortDirection.Desc,
+        int page = 1,
+        int pageSize = CommentService.DefaultPageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var filter = new CommentFilter
+        {
+            UserName = userName,
+            Email = email,
+            DateFrom = dateFrom,
+            DateTo = dateTo
+        };
+
+        return commentService.FilterCommentsAsync(
+            filter,
+            sortBy,
+            sortDir,
+            page,
+            pageSize,
+            cancellationToken);
+    }
+
     public async Task<IReadOnlyList<CommentSearchHitDto>> SearchCommentsAsync(
         string query,
         [Service] ICommentSearchService searchService,

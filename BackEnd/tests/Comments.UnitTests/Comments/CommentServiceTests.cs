@@ -225,6 +225,52 @@ public class CommentServiceTests
     }
 
     [Fact]
+    public async Task FilterCommentsAsync_NormalizesFilterAndPagingBounds()
+    {
+        CommentFilter? capturedFilter = null;
+        _repositoryMock
+            .Setup(x => x.GetFilteredPageAsync(
+                It.IsAny<CommentFilter>(),
+                It.IsAny<CommentSortField>(),
+                It.IsAny<SortDirection>(),
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<CommentFilter, CommentSortField, SortDirection, int, int, CancellationToken>(
+                (filter, _, _, _, _, _) => capturedFilter = filter)
+            .ReturnsAsync((CommentFilter _, CommentSortField _, SortDirection _, int page, int pageSize, CancellationToken _) =>
+                new PagedResult<CommentDto> { Page = page, PageSize = pageSize });
+
+        var service = CreateService();
+        var dateFrom = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero);
+
+        await service.FilterCommentsAsync(
+            new CommentFilter
+            {
+                UserName = "  Alice  ",
+                Email = "   ",
+                DateFrom = dateFrom
+            },
+            CommentSortField.Email,
+            SortDirection.Asc,
+            page: 0,
+            pageSize: 250);
+
+        Assert.NotNull(capturedFilter);
+        Assert.Equal("Alice", capturedFilter.UserName);
+        Assert.Null(capturedFilter.Email);
+        Assert.Equal(dateFrom, capturedFilter.DateFrom);
+
+        _repositoryMock.Verify(x => x.GetFilteredPageAsync(
+            It.IsAny<CommentFilter>(),
+            CommentSortField.Email,
+            SortDirection.Asc,
+            1,
+            CommentService.MaxPageSize,
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task CreateAsync_UpdatesCacheVersion_WhenCommentSaved()
     {
         var service = CreateService();

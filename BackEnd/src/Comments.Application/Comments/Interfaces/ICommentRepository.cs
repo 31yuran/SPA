@@ -12,6 +12,14 @@ public interface ICommentRepository
         int pageSize,
         CancellationToken cancellationToken = default);
 
+    Task<PagedResult<CommentDto>> GetFilteredPageAsync(
+        CommentFilter filter,
+        CommentSortField sortBy,
+        SortDirection sortDir,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default);
+
     Task<Comment?> GetByIdAsync(
         Guid id,
         CancellationToken cancellationToken = default);

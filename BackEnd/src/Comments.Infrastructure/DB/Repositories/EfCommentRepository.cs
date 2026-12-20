@@ -14,7 +14,7 @@ public class EfCommentRepository : ICommentRepository
         _dbContext = dbContext;
     }
 
-    public async Task<PagedResult<CommentDto>> GetPageAsync(
+    public Task<PagedResult<CommentDto>> GetPageAsync(
         CommentSortField sortBy,
         SortDirection sortDir,
         int page,
@@ -25,6 +25,56 @@ public class EfCommentRepository : ICommentRepository
             .AsNoTracking()
             .Where(c => c.ParentId == null);
 
+        return BuildPagedThreadsAsync(rootQuery, sortBy, sortDir, page, pageSize, cancellationToken);
+    }
+
+    public Task<PagedResult<CommentDto>> GetFilteredPageAsync(
+        CommentFilter filter,
+        CommentSortField sortBy,
+        SortDirection sortDir,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var rootQuery = _dbContext.Comments
+            .AsNoTracking()
+            .Where(c => c.ParentId == null);
+
+        if (!string.IsNullOrWhiteSpace(filter.UserName))
+        {
+            var userNameTerm = filter.UserName.Trim().ToLower();
+            rootQuery = rootQuery.Where(c => c.Author.UserName.ToLower().Contains(userNameTerm));
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Email))
+        {
+            var emailTerm = filter.Email.Trim().ToLower();
+            rootQuery = rootQuery.Where(c => c.Author.Email.ToLower().Contains(emailTerm));
+        }
+
+        if (filter.DateFrom.HasValue)
+        {
+            var fromUtc = filter.DateFrom.Value.UtcDateTime;
+            rootQuery = rootQuery.Where(c => c.CreatedAt >= fromUtc);
+        }
+
+        if (filter.DateTo.HasValue)
+        {
+            var toUtc = filter.DateTo.Value.UtcDateTime;
+            rootQuery = rootQuery.Where(c => c.CreatedAt <= toUtc);
+        }
+
+        return BuildPagedThreadsAsync(rootQuery, sortBy, sortDir, page, pageSize, cancellationToken);
+    }
+
+    private async Task<PagedResult<CommentDto>> BuildPagedThreadsAsync(
+        IQueryable<Comment> rootQuery,
+        CommentSortField sortBy,
+        SortDirection sortDir,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken)
+    {
         var totalCount = await rootQuery.CountAsync(cancellationToken);
         var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)pageSize);
 

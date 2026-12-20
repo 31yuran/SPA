@@ -19,6 +19,14 @@ public interface ICommentService
         int pageSize,
         CancellationToken cancellationToken = default);
 
+    Task<PagedResult<CommentDto>> FilterCommentsAsync(
+        CommentFilter filter,
+        CommentSortField sortBy = CommentSortField.CreatedAt,
+        SortDirection sortDir = SortDirection.Desc,
+        int page = 1,
+        int pageSize = CommentService.DefaultPageSize,
+        CancellationToken cancellationToken = default);
+
     PreviewCommentResult Preview(string rawText);
 
     Task<CreateCommentResult> CreateAsync(
@@ -78,13 +86,48 @@ public class CommentService : ICommentService
         CommentSortField sortBy, SortDirection sortDir, int page, int pageSize,
         CancellationToken cancellationToken = default)
     {
-        var normalizedPage = page < 1 ? 1 : page;
-        var normalizedPageSize = pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
+        var (normalizedPage, normalizedPageSize) = NormalizePaging(page, pageSize);
 
         return _commentsCache.GetOrCreateAsync(sortBy, sortDir, normalizedPage, normalizedPageSize,
             (ct) => _commentRepository.GetPageAsync(sortBy, sortDir, normalizedPage, normalizedPageSize, ct),
             cancellationToken);
     }
+
+    public Task<PagedResult<CommentDto>> FilterCommentsAsync(
+        CommentFilter filter,
+        CommentSortField sortBy = CommentSortField.CreatedAt,
+        SortDirection sortDir = SortDirection.Desc,
+        int page = 1,
+        int pageSize = DefaultPageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var (normalizedPage, normalizedPageSize) = NormalizePaging(page, pageSize);
+        var normalizedFilter = new CommentFilter
+        {
+            UserName = NormalizeFilterText(filter.UserName),
+            Email = NormalizeFilterText(filter.Email),
+            DateFrom = filter.DateFrom,
+            DateTo = filter.DateTo
+        };
+
+        return _commentRepository.GetFilteredPageAsync(
+            normalizedFilter,
+            sortBy,
+            sortDir,
+            normalizedPage,
+            normalizedPageSize,
+            cancellationToken);
+    }
+
+    private static (int Page, int PageSize) NormalizePaging(int page, int pageSize)
+    {
+        var normalizedPage = page < 1 ? 1 : page;
+        var normalizedPageSize = pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
+        return (normalizedPage, normalizedPageSize);
+    }
+
+    private static string? NormalizeFilterText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public PreviewCommentResult Preview(string rawText)
     {
