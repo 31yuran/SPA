@@ -32,7 +32,7 @@ public sealed class XhtmlCommentValidator : IXhtmlCommentValidator
             return XhtmlValidationResult.Failure("Comment text is required.");
         }
 
-        var normalized = InputValidationPatterns.BareAmpersandRegex().Replace(rawText, "&amp;");
+        var normalized = InputValidationPatterns.BareAmpersandRegex.Replace(rawText, "&amp;");
         var wrappedXml = $"<{RootElementName}>{normalized}</{RootElementName}>";
         var output = new StringBuilder(normalized.Length);
 

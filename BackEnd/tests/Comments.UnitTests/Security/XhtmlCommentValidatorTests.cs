@@ -93,6 +93,6 @@ public class XhtmlCommentValidatorTests
     [InlineData("", false)]
     public void UserNameRegex_AllowsOnlyLatinLettersAndDigits(string userName, bool expected)
     {
-        Assert.Equal(expected, InputValidationPatterns.UserNameRegex().IsMatch(userName));
+        Assert.Equal(expected, InputValidationPatterns.UserNameRegex.IsMatch(userName));
     }
 }

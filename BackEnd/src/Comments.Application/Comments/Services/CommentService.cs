@@ -261,7 +261,7 @@ public class CommentService : ICommentService
             {
                 AddError(errors, "userName", "User Name must not exceed 100 characters.");
             }
-            else if (!InputValidationPatterns.UserNameRegex().IsMatch(trimmedName))
+            else if (!InputValidationPatterns.UserNameRegex.IsMatch(trimmedName))
             {
                 AddError(errors, "userName", "User Name must contain only Latin letters and digits.");
             }

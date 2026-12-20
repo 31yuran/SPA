@@ -8,9 +8,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Comments.Infrastructure.Search;
 
-public partial class CommentSearchService : ICommentSearchService
+public class CommentSearchService : ICommentSearchService
 {
     private const string IndexName = "comments";
+    private static readonly Regex HtmlTagRegex = new("<[^>]+>", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private readonly HttpClient _httpClient;
     private readonly ILogger<CommentSearchService> _logger;
 
@@ -141,14 +143,8 @@ public partial class CommentSearchService : ICommentSearchService
 
     private static string StripHtml(string sanitizedHtml)
     {
-        var withoutTags = HtmlTagRegex().Replace(sanitizedHtml, " ");
+        var withoutTags = HtmlTagRegex.Replace(sanitizedHtml, " ");
         var decoded = WebUtility.HtmlDecode(withoutTags);
-        return WhitespaceRegex().Replace(decoded, " ").Trim();
+        return WhitespaceRegex.Replace(decoded, " ").Trim();
     }
-
-    [GeneratedRegex("<[^>]+>")]
-    private static partial Regex HtmlTagRegex();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex WhitespaceRegex();
 }
