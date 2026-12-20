@@ -65,7 +65,7 @@ public class ImageSharpCaptchaService : ICaptchaService
 
     private static string GenerateCode()
     {
-        Span<char> buffer = stackalloc char[CodeLength];
+        var buffer = new char[CodeLength];
         for (var i = 0; i < CodeLength; i++)
         {
             buffer[i] = Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)];

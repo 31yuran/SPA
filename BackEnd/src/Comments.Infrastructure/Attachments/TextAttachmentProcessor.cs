@@ -48,24 +48,30 @@ public class TextAttachmentProcessor : ITextAttachmentProcessor
             return ProcessedTextResult.Failure("Text file is empty.");
         }
 
-        var rawBytes = inputBuffer.GetBuffer().AsSpan(0, (int)inputBuffer.Length);
-        if (rawBytes.Length >= 3 && rawBytes[0] == 0xEF && rawBytes[1] == 0xBB && rawBytes[2] == 0xBF)
-        {
-            rawBytes = rawBytes[3..];
-            if (rawBytes.Length == 0)
-            {
-                return ProcessedTextResult.Failure("Text file is empty.");
-            }
-        }
-
+        inputBuffer.Position = 0;
         string decodedText;
         try
         {
-            decodedText = StrictUtf8.GetString(rawBytes);
+            using var reader = new StreamReader(
+                inputBuffer,
+                StrictUtf8,
+                detectEncodingFromByteOrderMarks: true,
+                leaveOpen: true);
+            decodedText = await reader.ReadToEndAsync(cancellationToken);
+
+            if (reader.CurrentEncoding.CodePage != StrictUtf8.CodePage)
+            {
+                return ProcessedTextResult.Failure("Text file must be valid UTF-8 plain text.");
+            }
         }
         catch (DecoderFallbackException)
         {
             return ProcessedTextResult.Failure("Text file must be valid UTF-8 plain text.");
+        }
+
+        if (decodedText.Length == 0)
+        {
+            return ProcessedTextResult.Failure("Text file is empty.");
         }
 
         if (ContainsDisallowedControlCharacters(decodedText))
