@@ -5,19 +5,31 @@ using System.Text;
 
 namespace Comments.Application.Comments.Events
 {
-    public class InvalidateCommentsCacheHandler(
-        ICommentsCache commentsCache) : IEventHandler<CommentCreatedEvent>
+    public class InvalidateCommentsCacheHandler : IEventHandler<CommentCreatedEvent>
     {
+        private readonly ICommentsCache _commentsCache;
+
+        public InvalidateCommentsCacheHandler(ICommentsCache commentsCache)
+        {
+            _commentsCache = commentsCache;
+        }
+
         public Task HandleAsync(CommentCreatedEvent domainEvent, CancellationToken cancellationToken = default)
         {
-            commentsCache.Invalidate();
+            _commentsCache.Invalidate();
             return Task.CompletedTask;
         }
     }
 
-    public class EnqueueCommentPostProcessHandler(
-        ICommentPostProcessQueue postProcessQueue) : IEventHandler<CommentCreatedEvent>
+    public class EnqueueCommentPostProcessHandler : IEventHandler<CommentCreatedEvent>
     {
+        private readonly ICommentPostProcessQueue _postProcessQueue;
+
+        public EnqueueCommentPostProcessHandler(ICommentPostProcessQueue postProcessQueue)
+        {
+            _postProcessQueue = postProcessQueue;
+        }
+
         public async Task HandleAsync(CommentCreatedEvent domainEvent, CancellationToken cancellationToken = default)
         {
             if (!domainEvent.ParentId.HasValue)
@@ -25,17 +37,23 @@ namespace Comments.Application.Comments.Events
                 return;
             }
 
-            await postProcessQueue.EnqueueAsync(
-                new CommentPostProcessJob(domainEvent.CommentId,domainEvent.ParentId.Value,
+            await _postProcessQueue.EnqueueAsync(
+                new CommentPostProcessJob(domainEvent.CommentId, domainEvent.ParentId.Value,
                     domainEvent.AuthorUserName, domainEvent.AuthorEmail), cancellationToken);
         }
     }
 
-    public class BroadcastCommentRealtimeHandler(
-        ICommentRealtimeNotifier realtimeNotifier) : IEventHandler<CommentCreatedEvent>
+    public class BroadcastCommentRealtimeHandler : IEventHandler<CommentCreatedEvent>
     {
+        private readonly ICommentRealtimeNotifier _realtimeNotifier;
+
+        public BroadcastCommentRealtimeHandler(ICommentRealtimeNotifier realtimeNotifier)
+        {
+            _realtimeNotifier = realtimeNotifier;
+        }
+
         public Task HandleAsync(CommentCreatedEvent domainEvent, CancellationToken cancellationToken = default) =>
-            realtimeNotifier.NotifyCommentCreatedAsync(
+            _realtimeNotifier.NotifyCommentCreatedAsync(
                 domainEvent.CommentId,
                 domainEvent.ParentId,
                 domainEvent.RootId,
@@ -43,11 +61,17 @@ namespace Comments.Application.Comments.Events
                 cancellationToken);
     }
 
-    public class IndexCommentInElasticsearchHandler(
-        ICommentSearchService searchService) : IEventHandler<CommentCreatedEvent>
+    public class IndexCommentInElasticsearchHandler : IEventHandler<CommentCreatedEvent>
     {
+        private readonly ICommentSearchService _searchService;
+
+        public IndexCommentInElasticsearchHandler(ICommentSearchService searchService)
+        {
+            _searchService = searchService;
+        }
+
         public Task HandleAsync(CommentCreatedEvent domainEvent, CancellationToken cancellationToken = default) =>
-            searchService.IndexAsync(
+            _searchService.IndexAsync(
                 domainEvent.CommentId,
                 domainEvent.ParentId,
                 domainEvent.RootId,
@@ -58,11 +82,17 @@ namespace Comments.Application.Comments.Events
                 cancellationToken);
     }
 
-    public class PublishCommentCreatedToRabbitMqHandler(
-        ICommentMessagePublisher messagePublisher) : IEventHandler<CommentCreatedEvent>
+    public class PublishCommentCreatedToRabbitMqHandler : IEventHandler<CommentCreatedEvent>
     {
+        private readonly ICommentMessagePublisher _messagePublisher;
+
+        public PublishCommentCreatedToRabbitMqHandler(ICommentMessagePublisher messagePublisher)
+        {
+            _messagePublisher = messagePublisher;
+        }
+
         public Task HandleAsync(CommentCreatedEvent domainEvent, CancellationToken cancellationToken = default) =>
-            messagePublisher.PublishCommentCreatedAsync(domainEvent, cancellationToken);
+            _messagePublisher.PublishCommentCreatedAsync(domainEvent, cancellationToken);
     }
 
 }

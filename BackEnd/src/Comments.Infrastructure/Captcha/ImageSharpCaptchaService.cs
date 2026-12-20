@@ -11,7 +11,7 @@ using SixLabors.ImageSharp.Processing;
 
 namespace Comments.Infrastructure.Captcha;
 
-public class ImageSharpCaptchaService(ICaptchaStore store) : ICaptchaService
+public class ImageSharpCaptchaService : ICaptchaService
 {
     private const int ImageWidth = 180;
     private const int ImageHeight = 60;
@@ -27,8 +27,14 @@ public class ImageSharpCaptchaService(ICaptchaStore store) : ICaptchaService
         "Verdana"
     ];
 
+    private readonly ICaptchaStore _store;
     private readonly Lock _consumeLock = new();
     private readonly Font _font = ResolveFont();
+
+    public ImageSharpCaptchaService(ICaptchaStore store)
+    {
+        _store = store;
+    }
 
     public CaptchaChallenge Generate()
     {
@@ -36,7 +42,7 @@ public class ImageSharpCaptchaService(ICaptchaStore store) : ICaptchaService
         var captchaId = Guid.CreateVersion7();
         var expiresAtUtc = DateTime.UtcNow.Add(CaptchaTtl);
 
-        store.Save(captchaId, code, expiresAtUtc);
+        _store.Save(captchaId, code, expiresAtUtc);
 
         var imageBytes = RenderImage(code);
         var imageBase64 = $"data:image/png;base64,{Convert.ToBase64String(imageBytes)}";
@@ -51,7 +57,7 @@ public class ImageSharpCaptchaService(ICaptchaStore store) : ICaptchaService
             return false;
         }
 
-        var expectedCode = store.Take(captchaId);
+        var expectedCode = _store.Take(captchaId);
         return expectedCode is not null &&
                string.Equals(expectedCode, userInput.Trim(), StringComparison.OrdinalIgnoreCase);
     }

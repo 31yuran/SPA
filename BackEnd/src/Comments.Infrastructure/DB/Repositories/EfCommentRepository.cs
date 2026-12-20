@@ -5,8 +5,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Comments.Infrastructure.DB.Repositories;
 
-public class EfCommentRepository(CommentsDbContext dbContext) : ICommentRepository
+public class EfCommentRepository : ICommentRepository
 {
+    private readonly CommentsDbContext _dbContext;
+
+    public EfCommentRepository(CommentsDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
     public async Task<PagedResult<CommentDto>> GetPageAsync(
         CommentSortField sortBy,
         SortDirection sortDir,
@@ -14,7 +21,7 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
         int pageSize,
         CancellationToken cancellationToken = default)
     {
-        var rootQuery = dbContext.Comments
+        var rootQuery = _dbContext.Comments
             .AsNoTracking()
             .Where(c => c.ParentId == null);
 
@@ -42,7 +49,7 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
 
         var rootIds = roots.Select(r => r.Id).ToList();
 
-        var replies = await dbContext.Comments
+        var replies = await _dbContext.Comments
             .AsNoTracking()
             .Where(c => c.RootId != null && rootIds.Contains(c.RootId.Value))
             .Include(c => c.Author)
@@ -64,11 +71,11 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
     }
 
     public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-        dbContext.Comments.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        _dbContext.Comments.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
     public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return dbContext.Comments.AsNoTracking().Include(c => c.Author)
+        return _dbContext.Comments.AsNoTracking().Include(c => c.Author)
              .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
     }
 
@@ -77,15 +84,15 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
         Comment comment,
         CancellationToken cancellationToken = default)
     {
-        dbContext.ClientIdentities.Add(author);
-        dbContext.Comments.Add(comment);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        _dbContext.ClientIdentities.Add(author);
+        _dbContext.Comments.Add(comment);
+        await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
     public Task<AttachmentDownloadDto?> GetAttachmentByIdAsync(
         Guid attachmentId,
         CancellationToken cancellationToken = default) =>
-        dbContext.Attachments
+        _dbContext.Attachments
             .AsNoTracking()
             .Where(a => a.Id == attachmentId)
             .Select(a => new AttachmentDownloadDto(

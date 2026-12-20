@@ -3,8 +3,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Comments.Infrastructure.DB;
 
-public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> options) : DbContext(options)
+public sealed class CommentsDbContext : DbContext
 {
+    public CommentsDbContext(DbContextOptions<CommentsDbContext> options) : base(options)
+    {
+    }
+
     public DbSet<ClientIdentity> ClientIdentities => Set<ClientIdentity>();
     public DbSet<Comment> Comments => Set<Comment>();
     public DbSet<Attachment> Attachments => Set<Attachment>();

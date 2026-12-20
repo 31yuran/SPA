@@ -101,12 +101,18 @@ public class CommentSearchServiceTests
         Assert.Equal("Hello <mark>Elasticsearch</mark> world", hit.HighlightedText);
     }
 
-    private sealed class StubHttpMessageHandler(
-        Func<HttpRequestMessage, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+    private sealed class StubHttpMessageHandler : HttpMessageHandler
     {
+        private readonly Func<HttpRequestMessage, Task<HttpResponseMessage>> _responder;
+
+        public StubHttpMessageHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> responder)
+        {
+            _responder = responder;
+        }
+
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken) =>
-            responder(request);
+            _responder(request);
     }
 }

@@ -29,18 +29,39 @@ public interface ICommentService
         CancellationToken cancellationToken = default);
 }
 
-public class CommentService(
-    ICommentRepository commentRepository,
-    ICaptchaService captchaService,
-    IXhtmlCommentValidator xhtmlValidator,
-    IImageAttachmentProcessor imageProcessor,
-    ITextAttachmentProcessor textProcessor,
-    IAttachmentStorage attachmentStorage,
-    ICommentsCache commentsCache,
-    IEventPublisher eventPublisher) : ICommentService
+public class CommentService : ICommentService
 {
     public const int DefaultPageSize = 25;
     public const int MaxPageSize = 100;
+
+    private readonly ICommentRepository _commentRepository;
+    private readonly ICaptchaService _captchaService;
+    private readonly IXhtmlCommentValidator _xhtmlValidator;
+    private readonly IImageAttachmentProcessor _imageProcessor;
+    private readonly ITextAttachmentProcessor _textProcessor;
+    private readonly IAttachmentStorage _attachmentStorage;
+    private readonly ICommentsCache _commentsCache;
+    private readonly IEventPublisher _eventPublisher;
+
+    public CommentService(
+        ICommentRepository commentRepository,
+        ICaptchaService captchaService,
+        IXhtmlCommentValidator xhtmlValidator,
+        IImageAttachmentProcessor imageProcessor,
+        ITextAttachmentProcessor textProcessor,
+        IAttachmentStorage attachmentStorage,
+        ICommentsCache commentsCache,
+        IEventPublisher eventPublisher)
+    {
+        _commentRepository = commentRepository;
+        _captchaService = captchaService;
+        _xhtmlValidator = xhtmlValidator;
+        _imageProcessor = imageProcessor;
+        _textProcessor = textProcessor;
+        _attachmentStorage = attachmentStorage;
+        _commentsCache = commentsCache;
+        _eventPublisher = eventPublisher;
+    }
 
     private record PreparedAttachment(
         byte[] Content,
@@ -59,15 +80,15 @@ public class CommentService(
         var normalizedPage = page < 1 ? 1 : page;
         var normalizedPageSize = pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
 
-        return commentsCache.GetOrCreateAsync(sortBy, sortDir,
+        return _commentsCache.GetOrCreateAsync(sortBy, sortDir,
             normalizedPage, normalizedPageSize,
-            (ct) => commentRepository.GetPageAsync(sortBy, sortDir, normalizedPage, normalizedPageSize, ct),
+            (ct) => _commentRepository.GetPageAsync(sortBy, sortDir, normalizedPage, normalizedPageSize, ct),
             cancellationToken);
     }
 
     public PreviewCommentResult Preview(string rawText)
     {
-        var result = xhtmlValidator.ValidateAndSanitize(rawText);
+        var result = _xhtmlValidator.ValidateAndSanitize(rawText);
         return new PreviewCommentResult(result.IsValid, result.SanitizedHtml, result.Errors);
     }
 
@@ -81,12 +102,12 @@ public class CommentService(
             return CreateCommentResult.ValidationFailure(fieldErrors);
         }
 
-        if (!captchaService.ValidateAndConsume(command.CaptchaId, command.CaptchaCode))
+        if (!_captchaService.ValidateAndConsume(command.CaptchaId, command.CaptchaCode))
         {
             return CreateCommentResult.ValidationFailure(SingleError("captchaCode", "Invalid or expired CAPTCHA."));
         }
 
-        var xhtmlResult = xhtmlValidator.ValidateAndSanitize(command.Text);
+        var xhtmlResult = _xhtmlValidator.ValidateAndSanitize(command.Text);
         if (!xhtmlResult.IsValid || xhtmlResult.SanitizedHtml is null)
         {
             return CreateCommentResult.ValidationFailure(
@@ -96,7 +117,7 @@ public class CommentService(
         Comment? parent = null;
         if (command.ParentId.HasValue)
         {
-            parent = await commentRepository.GetByIdAsync(command.ParentId.Value, cancellationToken);
+            parent = await _commentRepository.GetByIdAsync(command.ParentId.Value, cancellationToken);
             if (parent is null)
             {
                 return CreateCommentResult.NotFoundParent(command.ParentId.Value);
@@ -130,7 +151,7 @@ public class CommentService(
         {
             if (preparedAttachment is not null)
             {
-                storedFileName = await attachmentStorage.SaveAsync(
+                storedFileName = await _attachmentStorage.SaveAsync(
                     preparedAttachment.Content,
                     preparedAttachment.FileExtension,
                     cancellationToken);
@@ -154,10 +175,10 @@ public class CommentService(
                 comment.SetAttachment(domainAttachment);
             }
 
-            await commentRepository.AddAsync(author, comment, cancellationToken);
-            commentsCache.Invalidate();
+            await _commentRepository.AddAsync(author, comment, cancellationToken);
+            _commentsCache.Invalidate();
 
-            await eventPublisher.PublishAsync(
+            await _eventPublisher.PublishAsync(
                 new CommentCreatedEvent(
                     comment.Id,
                     comment.ParentId,
@@ -172,7 +193,7 @@ public class CommentService(
         {
             if (storedFileName is not null)
             {
-                await attachmentStorage.DeleteIfExistsAsync(storedFileName, CancellationToken.None);
+                await _attachmentStorage.DeleteIfExistsAsync(storedFileName, CancellationToken.None);
             }
 
             throw;
@@ -210,13 +231,13 @@ public class CommentService(
         Guid attachmentId,
         CancellationToken cancellationToken = default)
     {
-        var metadata = await commentRepository.GetAttachmentByIdAsync(attachmentId, cancellationToken);
+        var metadata = await _commentRepository.GetAttachmentByIdAsync(attachmentId, cancellationToken);
         if (metadata is null)
         {
             return null;
         }
 
-        var stream = await attachmentStorage.OpenReadAsync(metadata.StoredFileName, cancellationToken);
+        var stream = await _attachmentStorage.OpenReadAsync(metadata.StoredFileName, cancellationToken);
         if (stream is null)
         {
             return null;
@@ -262,7 +283,7 @@ public class CommentService(
         if (!string.IsNullOrWhiteSpace(command.HomePage))
         {
             var trimmedHomePage = command.HomePage.Trim();
-            if (trimmedHomePage.Length > 500 || !xhtmlValidator.IsValidHttpUrl(trimmedHomePage))
+            if (trimmedHomePage.Length > 500 || !_xhtmlValidator.IsValidHttpUrl(trimmedHomePage))
             {
                 AddError(errors, "homePage", "Home page must be a valid http:// or https:// URL.");
             }
@@ -298,7 +319,7 @@ public class CommentService(
 
         if (string.Equals(Path.GetExtension(originalFileName), ".txt", StringComparison.OrdinalIgnoreCase))
         {
-            var textResult = await textProcessor.ValidateAndProcessAsync(
+            var textResult = await _textProcessor.ValidateAndProcessAsync(
                 input.ContentStream,
                 originalFileName,
                 input.SizeBytes,
@@ -320,7 +341,7 @@ public class CommentService(
                 textResult.Content.LongLength), null);
         }
 
-        var imageResult = await imageProcessor.ValidateAndProcessAsync(
+        var imageResult = await _imageProcessor.ValidateAndProcessAsync(
             input.ContentStream,
             originalFileName,
             input.SizeBytes,

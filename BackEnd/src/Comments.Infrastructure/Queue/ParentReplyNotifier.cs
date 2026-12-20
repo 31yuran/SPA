@@ -6,11 +6,18 @@ using System.Text;
 
 namespace Comments.Infrastructure.Queue
 {
-    public class ParentReplyNotifier(ILogger<ParentReplyNotifier> logger) : IParentReplyNotifier
+    public class ParentReplyNotifier : IParentReplyNotifier
     {
+        private readonly ILogger<ParentReplyNotifier> _logger;
+
+        public ParentReplyNotifier(ILogger<ParentReplyNotifier> logger)
+        {
+            _logger = logger;
+        }
+
         public Task NotifyAsync(ParentReplyNotification notification, CancellationToken cancellationToken = default)
         {
-            logger.LogInformation(
+            _logger.LogInformation(
                 "Notify {ParentAuthorEmail}: {ReplyAuthorUserName} replied to comment {ParentCommentId} (reply {CommentId}).",
                 notification.ParentAuthorEmail,
                 notification.ReplyAuthorUserName,

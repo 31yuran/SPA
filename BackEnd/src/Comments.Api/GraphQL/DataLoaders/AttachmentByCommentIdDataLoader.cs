@@ -4,17 +4,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Comments.Api.GraphQL.DataLoaders;
 
-public sealed class AttachmentByCommentIdDataLoader(
-    IServiceScopeFactory scopeFactory,
-    IBatchScheduler batchScheduler,
-    DataLoaderOptions options)
-    : BatchDataLoader<Guid, AttachmentGraphType>(batchScheduler, options)
+public sealed class AttachmentByCommentIdDataLoader : BatchDataLoader<Guid, AttachmentGraphType>
 {
+    private readonly IServiceScopeFactory _scopeFactory;
+
+    public AttachmentByCommentIdDataLoader(
+        IServiceScopeFactory scopeFactory,
+        IBatchScheduler batchScheduler,
+        DataLoaderOptions options)
+        : base(batchScheduler, options)
+    {
+        _scopeFactory = scopeFactory;
+    }
+
     protected override async Task<IReadOnlyDictionary<Guid, AttachmentGraphType>> LoadBatchAsync(
         IReadOnlyList<Guid> keys,
         CancellationToken cancellationToken)
     {
-        await using var scope = scopeFactory.CreateAsyncScope();
+        await using var scope = _scopeFactory.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<CommentsDbContext>();
 
         return await dbContext.Attachments

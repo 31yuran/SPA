@@ -103,10 +103,17 @@ namespace Comments.UnitTests.Queue
             }
         }
 
-        private sealed class StubCommentRepository(Comment parentComment) : ICommentRepository
+        private sealed class StubCommentRepository : ICommentRepository
         {
+            private readonly Comment _parentComment;
+
+            public StubCommentRepository(Comment parentComment)
+            {
+                _parentComment = parentComment;
+            }
+
             public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default) =>
-                Task.FromResult(id == parentComment.Id ? parentComment : null);
+                Task.FromResult(id == _parentComment.Id ? _parentComment : null);
 
             public Task<PagedResult<CommentDto>> GetPageAsync(CommentSortField sortBy, SortDirection sortDir, int page, int pageSize, CancellationToken cancellationToken = default) =>
                 throw new NotImplementedException();

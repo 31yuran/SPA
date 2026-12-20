@@ -2,8 +2,15 @@
 
 namespace Comments.Infrastructure.Captcha;
 
-public sealed class RedisCaptchaStore(IConnectionMultiplexer redis) : ICaptchaStore
+public sealed class RedisCaptchaStore : ICaptchaStore
 {
+    private readonly IConnectionMultiplexer _redis;
+
+    public RedisCaptchaStore(IConnectionMultiplexer redis)
+    {
+        _redis = redis;
+    }
+
     public void Save(Guid captchaId, string code, DateTime expiresAtUtc)
     {
         var ttl = expiresAtUtc - DateTime.UtcNow;
@@ -12,12 +19,12 @@ public sealed class RedisCaptchaStore(IConnectionMultiplexer redis) : ICaptchaSt
             return;
         }
 
-        redis.GetDatabase().StringSet(BuildKey(captchaId), code, ttl);
+        _redis.GetDatabase().StringSet(BuildKey(captchaId), code, ttl);
     }
 
     public string? Take(Guid captchaId)
     {
-        var value = redis.GetDatabase().StringGetDelete(BuildKey(captchaId));
+        var value = _redis.GetDatabase().StringGetDelete(BuildKey(captchaId));
         return value.HasValue ? value.ToString() : null;
     }
 

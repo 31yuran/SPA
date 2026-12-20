@@ -8,13 +8,25 @@ using System.Text;
 
 namespace Comments.Infrastructure.Queue
 {
-    public  class CommentPostProcessWorker(
-        ICommentPostProcessQueue queue, IServiceScopeFactory scopeFactory,
-            ILogger<CommentPostProcessWorker> logger) : BackgroundService
+    public class CommentPostProcessWorker : BackgroundService
     {
+        private readonly ICommentPostProcessQueue _queue;
+        private readonly IServiceScopeFactory _scopeFactory;
+        private readonly ILogger<CommentPostProcessWorker> _logger;
+
+        public CommentPostProcessWorker(
+            ICommentPostProcessQueue queue,
+            IServiceScopeFactory scopeFactory,
+            ILogger<CommentPostProcessWorker> logger)
+        {
+            _queue = queue;
+            _scopeFactory = scopeFactory;
+            _logger = logger;
+        }
+
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            await foreach (var job in queue.ReadAllAsync(stoppingToken))
+            await foreach (var job in _queue.ReadAllAsync(stoppingToken))
             {
                 try
                 {
@@ -26,20 +38,20 @@ namespace Comments.Infrastructure.Queue
                 }
                 catch (Exception ex)
                 {
-                    logger.LogError(ex, "Error processing comment {CommentId}.", job.CommentId);
+                    _logger.LogError(ex, "Error processing comment {CommentId}.", job.CommentId);
                 }
             }
         }
 
         public override Task StopAsync(CancellationToken cancellationToken)
         {
-            queue.Complete();
+            _queue.Complete();
             return base.StopAsync(cancellationToken);
         }
 
         private async Task ProcessJobAsync(CommentPostProcessJob job, CancellationToken cancellationToken)
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
+            await using var scope = _scopeFactory.CreateAsyncScope();
             var repository = scope.ServiceProvider.GetRequiredService<ICommentRepository>();
             var notifier = scope.ServiceProvider.GetRequiredService<IParentReplyNotifier>();
 

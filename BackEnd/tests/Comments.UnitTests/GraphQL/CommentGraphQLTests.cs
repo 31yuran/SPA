@@ -185,8 +185,15 @@ public class CommentGraphQLTests
         return services.BuildServiceProvider();
     }
 
-    private sealed class StubCommentSearchService(IReadOnlyList<CommentSearchHitDto> hits) : ICommentSearchService
+    private sealed class StubCommentSearchService : ICommentSearchService
     {
+        private readonly IReadOnlyList<CommentSearchHitDto> _hits;
+
+        public StubCommentSearchService(IReadOnlyList<CommentSearchHitDto> hits)
+        {
+            _hits = hits;
+        }
+
         public Task IndexAsync(
             Guid commentId,
             Guid? parentId,
@@ -202,14 +209,21 @@ public class CommentGraphQLTests
             string query,
             int limit = 20,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(hits);
+            Task.FromResult(_hits);
     }
 
-    private sealed class PreviewOnlyCommentService(IXhtmlCommentValidator validator) : ICommentService
+    private sealed class PreviewOnlyCommentService : ICommentService
     {
+        private readonly IXhtmlCommentValidator _validator;
+
+        public PreviewOnlyCommentService(IXhtmlCommentValidator validator)
+        {
+            _validator = validator;
+        }
+
         public PreviewCommentResult Preview(string rawText)
         {
-            var res = validator.ValidateAndSanitize(rawText);
+            var res = _validator.ValidateAndSanitize(rawText);
             return new PreviewCommentResult(res.IsValid, res.SanitizedHtml, res.Errors);
         }
 

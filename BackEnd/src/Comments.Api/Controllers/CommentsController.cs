@@ -8,8 +8,17 @@ namespace Comments.Api.Controllers;
 
 [ApiController]
 [Route("api/comments")]
-public class CommentsController(ICommentService commentService, ICommentSearchService searchService) : ControllerBase
+public class CommentsController : ControllerBase
 {
+    private readonly ICommentService _commentService;
+    private readonly ICommentSearchService _searchService;
+
+    public CommentsController(ICommentService commentService, ICommentSearchService searchService)
+    {
+        _commentService = commentService;
+        _searchService = searchService;
+    }
+
     [HttpGet("search")]
     [ProducesResponseType(typeof(IReadOnlyList<CommentSearchHitDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<CommentSearchHitDto>>> Search(
@@ -22,7 +31,7 @@ public class CommentsController(ICommentService commentService, ICommentSearchSe
             return Ok(Array.Empty<CommentSearchHitDto>());
         }
 
-        var hits = await searchService.SearchAsync(q.Trim(), Math.Clamp(limit, 1, 50), cancellationToken);
+        var hits = await _searchService.SearchAsync(q.Trim(), Math.Clamp(limit, 1, 50), cancellationToken);
         return Ok(hits);
     }
 
@@ -35,7 +44,7 @@ public class CommentsController(ICommentService commentService, ICommentSearchSe
         [FromQuery] int pageSize = CommentService.DefaultPageSize,
         CancellationToken cancellationToken = default)
     {
-        var result = await commentService.GetCommentsAsync(
+        var result = await _commentService.GetCommentsAsync(
             sortBy,
             sortDir,
             page,
@@ -76,7 +85,7 @@ public class CommentsController(ICommentService commentService, ICommentSearchSe
             Request.Headers.UserAgent.ToString(),
             attachmentInput);
 
-        var result = await commentService.CreateAsync(command, cancellationToken);
+        var result = await _commentService.CreateAsync(command, cancellationToken);
 
         if (result.ParentNotFound)
         {
@@ -104,7 +113,7 @@ public class CommentsController(ICommentService commentService, ICommentSearchSe
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     public ActionResult Preview([FromBody] PreviewCommentRequest request)
     {
-        var result = commentService.Preview(request.Text);
+        var result = _commentService.Preview(request.Text);
         if (!result.IsValid)
         {
             return ValidationProblem(new ValidationProblemDetails(

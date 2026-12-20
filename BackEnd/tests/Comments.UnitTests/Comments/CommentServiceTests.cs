@@ -222,8 +222,15 @@ public class CommentServiceTests
             UserAgent: "TestAgent/1.0",
             Attachment: null);
 
-    private class FakeCaptchaService(bool isValid) : ICaptchaService
+    private class FakeCaptchaService : ICaptchaService
     {
+        private readonly bool _isValid;
+
+        public FakeCaptchaService(bool isValid)
+        {
+            _isValid = isValid;
+        }
+
         public int ValidateCalls { get; private set; }
 
         public CaptchaChallenge Generate() =>
@@ -232,7 +239,7 @@ public class CommentServiceTests
         public bool ValidateAndConsume(Guid captchaId, string userInput)
         {
             ValidateCalls++;
-            return isValid;
+            return _isValid;
         }
     }
 

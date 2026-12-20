@@ -7,10 +7,16 @@ using System.Text;
 
 namespace Comments.Infrastructure.Caching
 {
-    public class MemoryCommentsCache(IMemoryCache cache) : ICommentsCache
+    public class MemoryCommentsCache : ICommentsCache
     {
         private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
+        private readonly IMemoryCache _cache;
         private long _version;
+
+        public MemoryCommentsCache(IMemoryCache cache)
+        {
+            _cache = cache;
+        }
 
         public async Task<PagedResult<CommentDto>> GetOrCreateAsync(CommentSortField sortBy,
             SortDirection sortDir, int page, int pageSize,
@@ -19,13 +25,13 @@ namespace Comments.Infrastructure.Caching
         {
             var cacheKey = BuildKey(sortBy, sortDir, page, pageSize);
 
-            if (cache.TryGetValue(cacheKey, out PagedResult<CommentDto>? cached) && cached is not null)
+            if (_cache.TryGetValue(cacheKey, out PagedResult<CommentDto>? cached) && cached is not null)
             {
                 return cached;
             }
 
             var result = await func(cancellationToken);
-            cache.Set(cacheKey, result, CacheDuration);
+            _cache.Set(cacheKey, result, CacheDuration);
             return result;
         }
 

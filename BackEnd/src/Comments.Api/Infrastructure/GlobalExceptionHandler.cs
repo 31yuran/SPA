@@ -3,8 +3,15 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Comments.Api.Infrastructure;
 
-public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
+public class GlobalExceptionHandler : IExceptionHandler
 {
+    private readonly ILogger<GlobalExceptionHandler> _logger;
+
+    public GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger)
+    {
+        _logger = logger;
+    }
+
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
@@ -18,12 +25,12 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
 
         if (statusCode >= StatusCodes.Status500InternalServerError)
         {
-            logger.LogError(exception, "Unhandled exception while processing {Method} {Path}",
+            _logger.LogError(exception, "Unhandled exception while processing {Method} {Path}",
                 httpContext.Request.Method, httpContext.Request.Path);
         }
         else
         {
-            logger.LogWarning(exception, "Bad request on {Method} {Path}",
+            _logger.LogWarning(exception, "Bad request on {Method} {Path}",
                 httpContext.Request.Method, httpContext.Request.Path);
         }
 

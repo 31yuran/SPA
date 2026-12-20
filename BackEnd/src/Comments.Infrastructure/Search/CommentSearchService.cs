@@ -8,10 +8,17 @@ using Microsoft.Extensions.Logging;
 
 namespace Comments.Infrastructure.Search;
 
-public partial class CommentSearchService(HttpClient httpClient
-    , ILogger<CommentSearchService> logger) : ICommentSearchService
+public partial class CommentSearchService : ICommentSearchService
 {
     private const string IndexName = "comments";
+    private readonly HttpClient _httpClient;
+    private readonly ILogger<CommentSearchService> _logger;
+
+    public CommentSearchService(HttpClient httpClient, ILogger<CommentSearchService> logger)
+    {
+        _httpClient = httpClient;
+        _logger = logger;
+    }
 
     public async Task IndexAsync( Guid commentId, Guid? parentId, Guid? rootId, string userName,
         string email, string sanitizedHtml, DateTime createdAt, CancellationToken cancellationToken = default)
@@ -24,12 +31,12 @@ public partial class CommentSearchService(HttpClient httpClient
 
         //try
         //{
-        using var response = await httpClient.PutAsJsonAsync(
+        using var response = await _httpClient.PutAsJsonAsync(
             $"/{IndexName}/_doc/{commentId:D}", document, cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
-            logger.LogWarning(
+            _logger.LogWarning(
                 "Elasticsearch indexing returned {StatusCode} for comment {CommentId}.",
                 response.StatusCode,
                 commentId);
@@ -73,7 +80,7 @@ public partial class CommentSearchService(HttpClient httpClient
             }
         };
 
-        using var response = await httpClient.PostAsJsonAsync( $"/{IndexName}/_search", searchRequest, cancellationToken);
+        using var response = await _httpClient.PostAsJsonAsync( $"/{IndexName}/_search", searchRequest, cancellationToken);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {

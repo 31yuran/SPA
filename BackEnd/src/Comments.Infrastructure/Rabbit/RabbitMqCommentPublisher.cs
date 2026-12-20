@@ -7,13 +7,21 @@ using RabbitMQ.Client;
 
 namespace Comments.Infrastructure.Rabbit;
 
-public sealed class RabbitMqCommentPublisher(
-    RabbitMqOptions options,
-    ILogger<RabbitMqCommentPublisher> logger) : ICommentMessagePublisher, IAsyncDisposable
+public sealed class RabbitMqCommentPublisher : ICommentMessagePublisher, IAsyncDisposable
 {
+    private readonly RabbitMqOptions _options;
+    private readonly ILogger<RabbitMqCommentPublisher> _logger;
     private readonly SemaphoreSlim _connectionLock = new(1, 1);
     private IConnection? _connection;
     private bool _disposed;
+
+    public RabbitMqCommentPublisher(
+        RabbitMqOptions options,
+        ILogger<RabbitMqCommentPublisher> logger)
+    {
+        _options = options;
+        _logger = logger;
+    }
 
     public async Task PublishCommentCreatedAsync(
         CommentCreatedEvent message,
@@ -31,7 +39,7 @@ public sealed class RabbitMqCommentPublisher(
             cancellationToken);
 
         await channel.QueueDeclareAsync(
-            queue: options.QueueName,
+            queue: _options.QueueName,
             durable: true,
             exclusive: false,
             autoDelete: false,
@@ -48,16 +56,16 @@ public sealed class RabbitMqCommentPublisher(
 
         await channel.BasicPublishAsync(
             exchange: string.Empty,
-            routingKey: options.QueueName,
+            routingKey: _options.QueueName,
             mandatory: false,
             basicProperties: properties,
             body: body,
             cancellationToken: cancellationToken);
 
-        logger.LogInformation(
+        _logger.LogInformation(
             "Published CommentCreatedEvent for comment {CommentId} to RabbitMQ queue {QueueName}.",
             message.CommentId,
-            options.QueueName);
+            _options.QueueName);
     }
 
     private async Task<IConnection> GetOrCreateConnectionAsync(CancellationToken cancellationToken)
@@ -83,10 +91,10 @@ public sealed class RabbitMqCommentPublisher(
 
             var factory = new ConnectionFactory
             {
-                HostName = options.Host,
-                Port = options.Port,
-                UserName = options.Username,
-                Password = options.Password,
+                HostName = _options.Host,
+                Port = _options.Port,
+                UserName = _options.Username,
+                Password = _options.Password,
                 AutomaticRecoveryEnabled = true
             };
 

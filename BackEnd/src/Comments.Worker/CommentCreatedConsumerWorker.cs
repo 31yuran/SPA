@@ -7,19 +7,30 @@ using RabbitMQ.Client.Events;
 
 namespace Comments.Worker;
 
-public sealed class CommentCreatedConsumerWorker(
-    RabbitMqOptions options,
-    IServiceScopeFactory scopeFactory,
-    ILogger<CommentCreatedConsumerWorker> logger) : BackgroundService
+public sealed class CommentCreatedConsumerWorker : BackgroundService
 {
+    private readonly RabbitMqOptions _options;
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<CommentCreatedConsumerWorker> _logger;
+
+    public CommentCreatedConsumerWorker(
+        RabbitMqOptions options,
+        IServiceScopeFactory scopeFactory,
+        ILogger<CommentCreatedConsumerWorker> logger)
+    {
+        _options = options;
+        _scopeFactory = scopeFactory;
+        _logger = logger;
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var factory = new ConnectionFactory
         {
-            HostName = options.Host,
-            Port = options.Port,
-            UserName = options.Username,
-            Password = options.Password,
+            HostName = _options.Host,
+            Port = _options.Port,
+            UserName = _options.Username,
+            Password = _options.Password,
             AutomaticRecoveryEnabled = true
         };
 
@@ -34,7 +45,7 @@ public sealed class CommentCreatedConsumerWorker(
                 channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
 
                 await channel.QueueDeclareAsync(
-                    queue: options.QueueName,
+                    queue: _options.QueueName,
                     durable: true,
                     exclusive: false,
                     autoDelete: false,
@@ -54,16 +65,16 @@ public sealed class CommentCreatedConsumerWorker(
                 };
 
                 await channel.BasicConsumeAsync(
-                    queue: options.QueueName,
+                    queue: _options.QueueName,
                     autoAck: false,
                     consumer: consumer,
                     cancellationToken: stoppingToken);
 
-                logger.LogInformation(
+                _logger.LogInformation(
                     "Comments.Worker connected to RabbitMQ {Host}:{Port}, listening queue {QueueName}.",
-                    options.Host,
-                    options.Port,
-                    options.QueueName);
+                    _options.Host,
+                    _options.Port,
+                    _options.QueueName);
 
                 await Task.Delay(Timeout.Infinite, stoppingToken);
             }
@@ -73,11 +84,11 @@ public sealed class CommentCreatedConsumerWorker(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(
+                _logger.LogWarning(
                     ex,
                     "RabbitMQ connection error on {Host}:{Port}. Retrying in 5 seconds...",
-                    options.Host,
-                    options.Port);
+                    _options.Host,
+                    _options.Port);
 
                 await SafeDisposeAsync(channel, connection);
 
@@ -107,12 +118,12 @@ public sealed class CommentCreatedConsumerWorker(
             var evt = JsonSerializer.Deserialize<CommentCreatedEvent>(ea.Body.Span);
             if (evt is null)
             {
-                logger.LogWarning("Received invalid JSON payload (deliveryTag {DeliveryTag}). Dropping message.", ea.DeliveryTag);
+                _logger.LogWarning("Received invalid JSON payload (deliveryTag {DeliveryTag}). Dropping message.", ea.DeliveryTag);
                 await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, stoppingToken);
                 return;
             }
 
-            await using var scope = scopeFactory.CreateAsyncScope();
+            await using var scope = _scopeFactory.CreateAsyncScope();
             var searchService = scope.ServiceProvider.GetRequiredService<ICommentSearchService>();
 
             await searchService.IndexAsync(
@@ -127,7 +138,7 @@ public sealed class CommentCreatedConsumerWorker(
 
             await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, stoppingToken);
 
-            logger.LogInformation(
+            _logger.LogInformation(
                 "Indexed comment {CommentId} in Elasticsearch (deliveryTag {DeliveryTag}).",
                 evt.CommentId,
                 ea.DeliveryTag);
@@ -138,7 +149,7 @@ public sealed class CommentCreatedConsumerWorker(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(
+            _logger.LogWarning(
                 ex,
                 "Failed to process message {DeliveryTag}. Requeuing after delay...",
                 ea.DeliveryTag);
@@ -153,7 +164,7 @@ public sealed class CommentCreatedConsumerWorker(
             }
             catch (Exception nackEx)
             {
-                logger.LogDebug(nackEx, "Failed to nack message {DeliveryTag} during shutdown.", ea.DeliveryTag);
+                _logger.LogDebug(nackEx, "Failed to nack message {DeliveryTag} during shutdown.", ea.DeliveryTag);
             }
         }
     }
