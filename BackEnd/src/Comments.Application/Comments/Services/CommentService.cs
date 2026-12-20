@@ -81,8 +81,7 @@ public class CommentService : ICommentService
         var normalizedPage = page < 1 ? 1 : page;
         var normalizedPageSize = pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
 
-        return _commentsCache.GetOrCreateAsync(sortBy, sortDir,
-            normalizedPage, normalizedPageSize,
+        return _commentsCache.GetOrCreateAsync(sortBy, sortDir, normalizedPage, normalizedPageSize,
             (ct) => _commentRepository.GetPageAsync(sortBy, sortDir, normalizedPage, normalizedPageSize, ct),
             cancellationToken);
     }

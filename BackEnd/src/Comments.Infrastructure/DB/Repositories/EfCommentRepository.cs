@@ -119,7 +119,7 @@ public class EfCommentRepository : ICommentRepository
             })
             .FirstOrDefaultAsync(cancellationToken);
 
-    public static IOrderedQueryable<Comment> ApplySorting(
+    private static IOrderedQueryable<Comment> ApplySorting(
         IQueryable<Comment> query,
         CommentSortField sortBy,
         SortDirection sortDir) => (sortBy, sortDir) switch

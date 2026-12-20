@@ -4,12 +4,9 @@ using Comments.Application.Comments.Contracts;
 using Comments.Application.Comments.Interfaces;
 using Comments.Application.Comments.Services;
 using Comments.Application.Security;
-using Comments.Domain.Entities;
 using Comments.Domain.Enums;
-using Comments.Infrastructure.DB;
 using HotChocolate;
 using HotChocolate.Execution;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Comments.UnitTests.GraphQL;
@@ -17,75 +14,76 @@ namespace Comments.UnitTests.GraphQL;
 public class CommentGraphQLTests
 {
     [Fact]
-    public async Task CommentsQuery_ReturnsPagedRootsWithAuthorAttachmentAndReplies_ViaDataLoaders()
+    public async Task CommentsQuery_ReturnsPagedRootsWithAttachmentAndReplies_ViaCommentService()
     {
-        var dbName = $"gql-test-{Guid.NewGuid()}";
-        var author = new ClientIdentity
+        var rootId = Guid.NewGuid();
+        var replyId = Guid.NewGuid();
+        var attachmentId = Guid.NewGuid();
+
+        var pageResult = new PagedResult<CommentDto>
         {
-            UserName = "Alice",
-            Email = "alice@example.com",
-            HomePage = "https://example.com",
-            IpAddress = "127.0.0.1",
-            UserAgent = "TestAgent"
-        };
-        var root = new Comment
-        {
-            AuthorId = author.Id,
-            RawText = "Root text",
-            SanitizedHtml = "Root text",
-            Depth = 0
-        };
-        var attachment = new Attachment
-        {
-            CommentId = root.Id,
-            AttachmentType = AttachmentType.Text,
-            OriginalFileName = "note.txt",
-            StoredFileName = "stored.txt",
-            ContentType = "text/plain",
-            SizeBytes = 128
-        };
-        var reply = new Comment
-        {
-            AuthorId = author.Id,
-            ParentId = root.Id,
-            RootId = root.Id,
-            RawText = "Reply text",
-            SanitizedHtml = "Reply text",
-            Depth = 1
+            Items = new[]
+            {
+                new CommentDto
+                {
+                    Id = rootId,
+                    UserName = "Alice",
+                    Email = "alice@example.com",
+                    HomePage = "https://example.com",
+                    SanitizedHtml = "Root text",
+                    Depth = 0,
+                    CreatedAt = DateTime.UtcNow,
+                    Attachment = new AttachmentDto
+                    {
+                        Id = attachmentId,
+                        Type = AttachmentType.Text,
+                        OriginalFileName = "note.txt",
+                        ContentType = "text/plain",
+                        SizeBytes = 128,
+                        Url = $"/api/attachments/{attachmentId}"
+                    },
+                    Replies = new[]
+                    {
+                        new CommentDto
+                        {
+                            Id = replyId,
+                            ParentId = rootId,
+                            RootId = rootId,
+                            UserName = "Alice",
+                            Email = "alice@example.com",
+                            SanitizedHtml = "Reply text",
+                            Depth = 1,
+                            CreatedAt = DateTime.UtcNow
+                        }
+                    }
+                }
+            },
+            Page = 1,
+            PageSize = 25,
+            TotalCount = 1,
+            TotalPages = 1
         };
 
-        await using var provider = BuildGraphQLServiceProvider(dbName);
-        await using (var seedScope = provider.CreateAsyncScope())
-        {
-            var db = seedScope.ServiceProvider.GetRequiredService<CommentsDbContext>();
-            db.ClientIdentities.Add(author);
-            db.Comments.AddRange(root, reply);
-            db.Attachments.Add(attachment);
-            await db.SaveChangesAsync();
-        }
-
+        await using var provider = BuildGraphQLServiceProvider(pageResult);
         var executor = await provider.GetRequestExecutorAsync();
+
         var result = await executor.ExecuteAsync("""
             {
               comments(page: 1, pageSize: 25) {
                 totalCount
                 items {
                   id
+                  userName
+                  email
                   sanitizedHtml
-                  author {
-                    userName
-                    email
-                  }
                   attachment {
                     originalFileName
-                    downloadUrl
+                    url
                   }
                   replies {
                     id
+                    userName
                     sanitizedHtml
-                    author {
-                      userName
-                    }
                   }
                 }
               }
@@ -99,21 +97,21 @@ public class CommentGraphQLTests
         Assert.Equal(1, comments.GetProperty("totalCount").GetInt32());
 
         var firstItem = comments.GetProperty("items")[0];
-        Assert.Equal(root.Id.ToString("D"), firstItem.GetProperty("id").GetString());
-        Assert.Equal("Alice", firstItem.GetProperty("author").GetProperty("userName").GetString());
+        Assert.Equal(rootId.ToString("D"), firstItem.GetProperty("id").GetString());
+        Assert.Equal("Alice", firstItem.GetProperty("userName").GetString());
         Assert.Equal("note.txt", firstItem.GetProperty("attachment").GetProperty("originalFileName").GetString());
-        Assert.Equal($"/api/attachments/{attachment.Id}", firstItem.GetProperty("attachment").GetProperty("downloadUrl").GetString());
+        Assert.Equal($"/api/attachments/{attachmentId}", firstItem.GetProperty("attachment").GetProperty("url").GetString());
 
         var firstReply = firstItem.GetProperty("replies")[0];
-        Assert.Equal(reply.Id.ToString("D"), firstReply.GetProperty("id").GetString());
+        Assert.Equal(replyId.ToString("D"), firstReply.GetProperty("id").GetString());
         Assert.Equal("Reply text", firstReply.GetProperty("sanitizedHtml").GetString());
-        Assert.Equal("Alice", firstReply.GetProperty("author").GetProperty("userName").GetString());
+        Assert.Equal("Alice", firstReply.GetProperty("userName").GetString());
     }
 
     [Fact]
     public async Task CommentsQuery_RejectsQueriesExceedingMaxExecutionDepth()
     {
-        await using var provider = BuildGraphQLServiceProvider($"gql-depth-{Guid.NewGuid()}");
+        await using var provider = BuildGraphQLServiceProvider();
         var executor = await provider.GetRequestExecutorAsync();
 
         var result = await executor.ExecuteAsync("""
@@ -157,7 +155,7 @@ public class CommentGraphQLTests
             }
         });
 
-        await using var provider = BuildGraphQLServiceProvider($"gql-search-{Guid.NewGuid()}", searchService);
+        await using var provider = BuildGraphQLServiceProvider(searchService: searchService);
         var executor = await provider.GetRequestExecutorAsync();
 
         var result = await executor.ExecuteAsync("""
@@ -182,7 +180,7 @@ public class CommentGraphQLTests
     [Fact]
     public async Task PreviewCommentMutation_ValidatesAndSanitizesHtml()
     {
-        await using var provider = BuildGraphQLServiceProvider($"gql-preview-{Guid.NewGuid()}");
+        await using var provider = BuildGraphQLServiceProvider();
         var executor = await provider.GetRequestExecutorAsync();
 
         var result = await executor.ExecuteAsync("""
@@ -210,15 +208,16 @@ public class CommentGraphQLTests
     }
 
     private static ServiceProvider BuildGraphQLServiceProvider(
-        string databaseName,
+        PagedResult<CommentDto>? pageResult = null,
         ICommentSearchService? searchService = null)
     {
         var services = new ServiceCollection();
-        services.AddDbContext<CommentsDbContext>(options =>
-            options.UseInMemoryDatabase(databaseName));
-        services.AddSingleton<ICommentSearchService>(searchService ?? new StubCommentSearchService(Array.Empty<CommentSearchHitDto>()));
+        services.AddSingleton<ICommentSearchService>(
+            searchService ?? new StubCommentSearchService(Array.Empty<CommentSearchHitDto>()));
         services.AddSingleton<IXhtmlCommentValidator, XhtmlCommentValidator>();
-        services.AddScoped<ICommentService, PreviewOnlyCommentService>();
+        services.AddScoped<ICommentService>(sp => new StubCommentService(
+            sp.GetRequiredService<IXhtmlCommentValidator>(),
+            pageResult ?? new PagedResult<CommentDto>()));
         services.AddCommentsGraphQL();
 
         return services.BuildServiceProvider();
@@ -251,13 +250,15 @@ public class CommentGraphQLTests
             Task.FromResult(_hits);
     }
 
-    private sealed class PreviewOnlyCommentService : ICommentService
+    private sealed class StubCommentService : ICommentService
     {
         private readonly IXhtmlCommentValidator _validator;
+        private readonly PagedResult<CommentDto> _pageResult;
 
-        public PreviewOnlyCommentService(IXhtmlCommentValidator validator)
+        public StubCommentService(IXhtmlCommentValidator validator, PagedResult<CommentDto> pageResult)
         {
             _validator = validator;
+            _pageResult = pageResult;
         }
 
         public PreviewCommentResult Preview(string rawText)
@@ -277,7 +278,7 @@ public class CommentGraphQLTests
             int page,
             int pageSize,
             CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            Task.FromResult(_pageResult);
 
         public Task<CreateCommentResult> CreateAsync(
             CreateCommentCommand command,
