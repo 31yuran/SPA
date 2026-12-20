@@ -15,6 +15,26 @@ public sealed class CommentsDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(CommentsDbContext).Assembly);
+        modelBuilder.Entity<Comment>()
+            .HasOne(x => x.Author)
+            .WithMany(x => x.Comments)
+            .HasForeignKey(x => x.AuthorId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Comment>()
+            .HasOne(x => x.Parent)
+            .WithMany(x => x.Replies)
+            .HasForeignKey(x => x.ParentId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Comment>()
+            .HasOne(x => x.Root)
+            .WithMany()
+            .HasForeignKey(x => x.RootId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Attachment>()
+            .Property(x => x.AttachmentType)
+            .HasConversion<string>();
     }
 }

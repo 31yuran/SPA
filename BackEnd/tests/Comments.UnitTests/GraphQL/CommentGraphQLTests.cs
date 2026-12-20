@@ -5,6 +5,7 @@ using Comments.Application.Comments.Interfaces;
 using Comments.Application.Comments.Services;
 using Comments.Application.Security;
 using Comments.Domain.Entities;
+using Comments.Domain.Enums;
 using Comments.Infrastructure.DB;
 using HotChocolate;
 using HotChocolate.Execution;
@@ -19,10 +20,39 @@ public class CommentGraphQLTests
     public async Task CommentsQuery_ReturnsPagedRootsWithAuthorAttachmentAndReplies_ViaDataLoaders()
     {
         var dbName = $"gql-test-{Guid.NewGuid()}";
-        var author = ClientIdentity.Create("Alice", "alice@example.com", "https://example.com", "127.0.0.1", "TestAgent");
-        var root = Comment.CreateRoot(author.Id, "Root text", "Root text");
-        var attachment = Attachment.CreateText(root.Id, "note.txt", "stored.txt", "text/plain", 128);
-        var reply = Comment.CreateReply(root, author.Id, "Reply text", "Reply text");
+        var author = new ClientIdentity
+        {
+            UserName = "Alice",
+            Email = "alice@example.com",
+            HomePage = "https://example.com",
+            IpAddress = "127.0.0.1",
+            UserAgent = "TestAgent"
+        };
+        var root = new Comment
+        {
+            AuthorId = author.Id,
+            RawText = "Root text",
+            SanitizedHtml = "Root text",
+            Depth = 0
+        };
+        var attachment = new Attachment
+        {
+            CommentId = root.Id,
+            AttachmentType = AttachmentType.Text,
+            OriginalFileName = "note.txt",
+            StoredFileName = "stored.txt",
+            ContentType = "text/plain",
+            SizeBytes = 128
+        };
+        var reply = new Comment
+        {
+            AuthorId = author.Id,
+            ParentId = root.Id,
+            RootId = root.Id,
+            RawText = "Reply text",
+            SanitizedHtml = "Reply text",
+            Depth = 1
+        };
 
         await using var provider = BuildGraphQLServiceProvider(dbName);
         await using (var seedScope = provider.CreateAsyncScope())

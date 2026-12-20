@@ -89,7 +89,7 @@ if (app.Environment.IsDevelopment())
 
 if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:AutoMigrate"))
 {
-    await app.Services.ApplyDatabaseMigrationsAsync();
+    await app.Services.EnsureDatabaseCreatedAsync();
 }
 
 app.MapControllers();

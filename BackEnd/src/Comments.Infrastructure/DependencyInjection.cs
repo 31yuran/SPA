@@ -29,9 +29,7 @@ public static class DependencyInjection
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
         services.AddDbContext<CommentsDbContext>(options =>
-            options.UseNpgsql(
-                connectionString,
-                npgsql => npgsql.MigrationsAssembly(typeof(CommentsDbContext).Assembly.FullName)));
+            options.UseNpgsql(connectionString));
 
         services.AddMemoryCache();
         if (!string.IsNullOrWhiteSpace(redisConnectionString))
@@ -92,12 +90,15 @@ public static class DependencyInjection
         return services;
     }
 
-    public static async Task ApplyDatabaseMigrationsAsync(
+    public static async Task EnsureDatabaseCreatedAsync(
         this IServiceProvider services,
         CancellationToken cancellationToken = default)
     {
         using var scope = services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<CommentsDbContext>();
-        await dbContext.Database.MigrateAsync(cancellationToken);
+
+        //await dbContext.Database.EnsureDeletedAsync();
+
+        await dbContext.Database.EnsureCreatedAsync(cancellationToken);
     }
 }

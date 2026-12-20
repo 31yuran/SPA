@@ -15,9 +15,21 @@ namespace Comments.UnitTests.Queue
         [Fact]
         public async Task ExecuteAsync_NotifiesParentAuthor_AndSkipsSelfReply()
         {
-            var parentAuthor = ClientIdentity.Create("ParentUser", "parent@example.com", null, "127.0.0.1", "UA");
-            var parentComment = Comment.CreateRoot(parentAuthor.Id, "Hello", "Hello");
-            typeof(Comment).GetProperty(nameof(Comment.Author))!.SetValue(parentComment, parentAuthor);
+            var parentAuthor = new ClientIdentity
+            {
+                UserName = "ParentUser",
+                Email = "parent@example.com",
+                IpAddress = "127.0.0.1",
+                UserAgent = "UA"
+            };
+            var parentComment = new Comment
+            {
+                AuthorId = parentAuthor.Id,
+                Author = parentAuthor,
+                RawText = "Hello",
+                SanitizedHtml = "Hello",
+                Depth = 0
+            };
 
             var notifier = new RecordingParentReplyNotifier();
             var repository = new StubCommentRepository(parentComment);
@@ -53,9 +65,21 @@ namespace Comments.UnitTests.Queue
         [Fact]
         public async Task ExecuteAsync_ContinuesProcessing_WhenJobThrows()
         {
-            var parentAuthor = ClientIdentity.Create("ParentUser", "parent@example.com", null, "127.0.0.1", "UA");
-            var parentComment = Comment.CreateRoot(parentAuthor.Id, "Hello", "Hello");
-            typeof(Comment).GetProperty(nameof(Comment.Author))!.SetValue(parentComment, parentAuthor);
+            var parentAuthor = new ClientIdentity
+            {
+                UserName = "ParentUser",
+                Email = "parent@example.com",
+                IpAddress = "127.0.0.1",
+                UserAgent = "UA"
+            };
+            var parentComment = new Comment
+            {
+                AuthorId = parentAuthor.Id,
+                Author = parentAuthor,
+                RawText = "Hello",
+                SanitizedHtml = "Hello",
+                Depth = 0
+            };
 
             var notifier = new RecordingParentReplyNotifier { ThrowOnFirstCall = true };
             var repository = new StubCommentRepository(parentComment);

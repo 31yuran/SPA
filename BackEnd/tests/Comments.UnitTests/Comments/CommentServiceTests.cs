@@ -114,8 +114,22 @@ public class CommentServiceTests
         var repository = new FakeCommentRepository();
         var storage = new FakeAttachmentStorage();
 
-        var root = Comment.CreateRoot(Guid.NewGuid(), "Root", "Root");
-        var parentReply = Comment.CreateReply(root, Guid.NewGuid(), "First", "First");
+        var root = new Comment
+        {
+            AuthorId = Guid.NewGuid(),
+            RawText = "Root",
+            SanitizedHtml = "Root",
+            Depth = 0
+        };
+        var parentReply = new Comment
+        {
+            AuthorId = Guid.NewGuid(),
+            ParentId = root.Id,
+            RootId = root.Id,
+            RawText = "First",
+            SanitizedHtml = "First",
+            Depth = 1
+        };
         repository.StoredComments[parentReply.Id] = parentReply;
 
         var service = CreateService(repository, captcha, storage);

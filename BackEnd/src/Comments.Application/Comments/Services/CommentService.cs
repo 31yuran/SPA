@@ -5,6 +5,7 @@ using Comments.Application.Comments.Events;
 using Comments.Application.Comments.Interfaces;
 using Comments.Application.Security;
 using Comments.Domain.Entities;
+using Comments.Domain.Enums;
 using MailAddress = System.Net.Mail.MailAddress;
 
 namespace Comments.Application.Comments.Services;
@@ -141,13 +142,24 @@ public class CommentService : ICommentService
             preparedAttachment = attachment;
         }
 
-        var author = ClientIdentity.Create(command.UserName, command.Email, command.HomePage,
-            string.IsNullOrWhiteSpace(command.IpAddress) ? "unknown" : command.IpAddress,
-            string.IsNullOrWhiteSpace(command.UserAgent) ? "unknown" : command.UserAgent);
+        var author = new ClientIdentity
+        {
+            UserName = command.UserName.Trim(),
+            Email = command.Email.Trim(),
+            HomePage = string.IsNullOrWhiteSpace(command.HomePage) ? null : command.HomePage.Trim(),
+            IpAddress = string.IsNullOrWhiteSpace(command.IpAddress) ? "unknown" : command.IpAddress.Trim(),
+            UserAgent = string.IsNullOrWhiteSpace(command.UserAgent) ? "unknown" : command.UserAgent.Trim()
+        };
 
-        var comment = parent is null
-            ? Comment.CreateRoot(author.Id, command.Text, xhtmlResult.SanitizedHtml)
-            : Comment.CreateReply(parent, author.Id, command.Text, xhtmlResult.SanitizedHtml);
+        var comment = new Comment
+        {
+            AuthorId = author.Id,
+            ParentId = parent?.Id,
+            RootId = parent is null ? null : (parent.RootId ?? parent.Id),
+            RawText = command.Text,
+            SanitizedHtml = xhtmlResult.SanitizedHtml,
+            Depth = parent is null ? 0 : parent.Depth + 1
+        };
 
         string? storedFileName = null;
         Attachment? domainAttachment = null;
@@ -161,23 +173,19 @@ public class CommentService : ICommentService
                     preparedAttachment.FileExtension,
                     cancellationToken);
 
-                domainAttachment = preparedAttachment.IsImage
-                    ? Attachment.CreateImage(
-                        comment.Id,
-                        preparedAttachment.OriginalFileName,
-                        storedFileName,
-                        preparedAttachment.ContentType,
-                        preparedAttachment.SizeBytes,
-                        preparedAttachment.Width!.Value,
-                        preparedAttachment.Height!.Value)
-                    : Attachment.CreateText(
-                        comment.Id,
-                        preparedAttachment.OriginalFileName,
-                        storedFileName,
-                        preparedAttachment.ContentType,
-                        preparedAttachment.SizeBytes);
+                domainAttachment = new Attachment
+                {
+                    CommentId = comment.Id,
+                    AttachmentType = preparedAttachment.IsImage ? AttachmentType.Image : AttachmentType.Text,
+                    OriginalFileName = preparedAttachment.OriginalFileName,
+                    StoredFileName = storedFileName,
+                    ContentType = preparedAttachment.ContentType,
+                    SizeBytes = preparedAttachment.SizeBytes,
+                    Width = preparedAttachment.IsImage ? preparedAttachment.Width : null,
+                    Height = preparedAttachment.IsImage ? preparedAttachment.Height : null
+                };
 
-                comment.SetAttachment(domainAttachment);
+                comment.Attachment = domainAttachment;
             }
 
             await _commentRepository.AddAsync(author, comment, cancellationToken);
