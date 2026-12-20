@@ -5,7 +5,7 @@ namespace Comments.Infrastructure.Captcha;
 public sealed class MemoryCaptchaStore : ICaptchaStore
 {
     private readonly IMemoryCache _cache;
-    private readonly Lock _lock = new();
+    private readonly object _lock = new();
 
     public MemoryCaptchaStore(IMemoryCache cache)
     {

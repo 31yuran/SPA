@@ -28,7 +28,6 @@ public class ImageSharpCaptchaService : ICaptchaService
     };
 
     private readonly ICaptchaStore _store;
-    private readonly Lock _consumeLock = new();
     private readonly Font _font = ResolveFont();
 
     public ImageSharpCaptchaService(ICaptchaStore store)
