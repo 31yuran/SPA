@@ -329,9 +329,6 @@ public class CommentServiceTests
 
         public Task<AttachmentDownloadDto?> GetAttachmentByIdAsync(Guid attachmentId, CancellationToken cancellationToken = default) =>
             Task.FromResult<AttachmentDownloadDto?>(null);
-
-        public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default)=>
-            Task.FromResult(StoredComments.GetValueOrDefault(id));
     }
 
     private class FakeCommentPostProcessQueue: ICommentPostProcessQueue

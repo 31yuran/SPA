@@ -17,15 +17,15 @@ public class CommentCreatedEventsTests
         var services = new ServiceCollection();
         services.AddScoped<ICommentsCache>(_ => cache);
         services.AddScoped<ICommentPostProcessQueue>(_ => queue);
-        services.AddScoped<IEventPublisher, ServiceProviderEventPublisher>();
-        services.AddScoped<IEventHandler<CommentCreatedEvent>, InvalidateCommentsCacheHandler>();
-        services.AddScoped<IEventHandler<CommentCreatedEvent>, EnqueueCommentPostProcessHandler>();
+        services.AddScoped<IEventPublisher, EventPublisher>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, UpdateVersionCommentsCacheHandler>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, CommentPostAddHandler>();
 
         var realtime = new RecordingRealtimeNotifier();
         var messagePublisher = new RecordingMessagePublisher();
         services.AddScoped<ICommentRealtimeNotifier>(_ => realtime);
         services.AddScoped<ICommentMessagePublisher>(_ => messagePublisher);
-        services.AddScoped<IEventHandler<CommentCreatedEvent>, BroadcastCommentRealtimeHandler>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, CommentRealtimeNotifierHandler>();
         services.AddScoped<IEventHandler<CommentCreatedEvent>, PublishCommentCreatedToRabbitMqHandler>();
 
 
@@ -78,8 +78,8 @@ public class CommentCreatedEventsTests
         using var scope = provider.CreateScope();
         var handlers = scope.ServiceProvider.GetServices<IEventHandler<CommentCreatedEvent>>().ToList();
 
-        Assert.Contains(handlers, h => h is EnqueueCommentPostProcessHandler);
-        Assert.Contains(handlers, h => h is BroadcastCommentRealtimeHandler);
+        Assert.Contains(handlers, h => h is CommentPostAddHandler);
+        Assert.Contains(handlers, h => h is CommentRealtimeNotifierHandler);
         Assert.Contains(handlers, h => h is PublishCommentCreatedToRabbitMqHandler);
         Assert.DoesNotContain(handlers, h => h is IndexCommentInElasticsearchHandler);
     }
@@ -88,7 +88,7 @@ public class CommentCreatedEventsTests
     public async Task EnqueueHandler_SkipsQueue_ForRootComment()
     {
         var queue = new RecordingQueue();
-        var handler = new EnqueueCommentPostProcessHandler(queue);
+        var handler = new CommentPostAddHandler(queue);
 
         await handler.HandleAsync(
             new CommentCreatedEvent(Guid.NewGuid(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));

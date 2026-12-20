@@ -94,12 +94,6 @@ public class EfCommentRepository : ICommentRepository
     public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         _dbContext.Comments.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
-    public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        return _dbContext.Comments.AsNoTracking().Include(c => c.Author)
-             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-    }
-
     public async Task AddAsync(
         ClientIdentity author,
         Comment comment,

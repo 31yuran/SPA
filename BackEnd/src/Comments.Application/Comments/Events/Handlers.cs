@@ -5,11 +5,16 @@ using System.Text;
 
 namespace Comments.Application.Comments.Events
 {
-    public class InvalidateCommentsCacheHandler : IEventHandler<CommentCreatedEvent>
+    public interface IEventHandler<in TEvent>
+    {
+        Task HandleAsync(TEvent domainEvent, CancellationToken cancellationToken = default);
+    }
+
+    public class UpdateVersionCommentsCacheHandler : IEventHandler<CommentCreatedEvent>
     {
         private readonly ICommentsCache _commentsCache;
 
-        public InvalidateCommentsCacheHandler(ICommentsCache commentsCache)
+        public UpdateVersionCommentsCacheHandler(ICommentsCache commentsCache)
         {
             _commentsCache = commentsCache;
         }
@@ -21,11 +26,11 @@ namespace Comments.Application.Comments.Events
         }
     }
 
-    public class EnqueueCommentPostProcessHandler : IEventHandler<CommentCreatedEvent>
+    public class CommentPostAddHandler : IEventHandler<CommentCreatedEvent>
     {
         private readonly ICommentPostProcessQueue _postProcessQueue;
 
-        public EnqueueCommentPostProcessHandler(ICommentPostProcessQueue postProcessQueue)
+        public CommentPostAddHandler(ICommentPostProcessQueue postProcessQueue)
         {
             _postProcessQueue = postProcessQueue;
         }
@@ -43,11 +48,11 @@ namespace Comments.Application.Comments.Events
         }
     }
 
-    public class BroadcastCommentRealtimeHandler : IEventHandler<CommentCreatedEvent>
+    public class CommentRealtimeNotifierHandler : IEventHandler<CommentCreatedEvent>
     {
         private readonly ICommentRealtimeNotifier _realtimeNotifier;
 
-        public BroadcastCommentRealtimeHandler(ICommentRealtimeNotifier realtimeNotifier)
+        public CommentRealtimeNotifierHandler(ICommentRealtimeNotifier realtimeNotifier)
         {
             _realtimeNotifier = realtimeNotifier;
         }

@@ -64,8 +64,7 @@ public static class DependencyInjection
         services.AddSingleton<IAttachmentStorage>(_ => new LocalDiskAttachmentStorage(uploadsDirectory));
         services.AddScoped<ICommentRepository, EfCommentRepository>();
 
-        services.AddSingleton<ICommentPostProcessQueue, ChannelCommentPostProcessQueue>();
-        services.AddScoped<IParentReplyNotifier, ParentReplyNotifier>();
+        services.AddSingleton<ICommentPostProcessQueue, CommentPostProcessQueue>();
         services.AddHostedService<CommentPostProcessWorker>();
 
 

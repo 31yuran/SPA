@@ -31,8 +31,6 @@ public class CommentSearchService : ICommentSearchService
             commentId,parentId, rootId, userName, email, text = plainText, createdAt
         };
 
-        //try
-        //{
         using var response = await _httpClient.PutAsJsonAsync(
             $"/{IndexName}/_doc/{commentId:D}", document, cancellationToken);
 
@@ -45,11 +43,6 @@ public class CommentSearchService : ICommentSearchService
         }
 
         response.EnsureSuccessStatusCode();
-        //}
-        //catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
-        //{
-        //    logger.LogWarning(ex, "Elasticsearch is unavailable while indexing comment {CommentId}.", commentId);
-        //}
     }
 
     public async Task<IReadOnlyList<CommentSearchHitDto>> SearchAsync( string query, int limit = 20, CancellationToken cancellationToken = default)

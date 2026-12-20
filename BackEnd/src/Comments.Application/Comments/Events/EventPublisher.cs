@@ -2,11 +2,16 @@
 
 namespace Comments.Application.Comments.Events;
 
-public class ServiceProviderEventPublisher : IEventPublisher
+public interface IEventPublisher
+{
+    Task PublishAsync<TEvent>(TEvent domainEvent, CancellationToken cancellationToken = default);
+}
+
+public class EventPublisher : IEventPublisher
 {
     private readonly IServiceProvider _serviceProvider;
 
-    public ServiceProviderEventPublisher(IServiceProvider serviceProvider)
+    public EventPublisher(IServiceProvider serviceProvider)
     {
         _serviceProvider = serviceProvider;
     }
