@@ -33,9 +33,9 @@ public class CommentCreatedEventsTests
         await using var scope = provider.CreateAsyncScope();
         var publisher = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
 
-        var commentId = Guid.CreateVersion7();
-        var parentId = Guid.CreateVersion7();
-        var rootId = Guid.CreateVersion7();
+        var commentId = Guid.NewGuid();
+        var parentId = Guid.NewGuid();
+        var rootId = Guid.NewGuid();
         var createdAt = DateTime.UtcNow;
 
         await publisher.PublishAsync(
@@ -91,7 +91,7 @@ public class CommentCreatedEventsTests
         var handler = new EnqueueCommentPostProcessHandler(queue);
 
         await handler.HandleAsync(
-            new CommentCreatedEvent(Guid.CreateVersion7(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
+            new CommentCreatedEvent(Guid.NewGuid(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
 
         Assert.Empty(queue.Jobs);
     }

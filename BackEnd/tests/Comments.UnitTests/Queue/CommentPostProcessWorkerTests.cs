@@ -35,8 +35,8 @@ namespace Comments.UnitTests.Queue
 
             await worker.StartAsync(CancellationToken.None);
 
-            await queue.EnqueueAsync(new CommentPostProcessJob(Guid.CreateVersion7(), parentComment.Id, "Self", "PARENT@example.com"));
-            var replyId = Guid.CreateVersion7();
+            await queue.EnqueueAsync(new CommentPostProcessJob(Guid.NewGuid(), parentComment.Id, "Self", "PARENT@example.com"));
+            var replyId = Guid.NewGuid();
             await queue.EnqueueAsync(new CommentPostProcessJob(replyId, parentComment.Id, "OtherUser", "other@example.com"));
 
             queue.Complete();
@@ -73,8 +73,8 @@ namespace Comments.UnitTests.Queue
 
             await worker.StartAsync(CancellationToken.None);
 
-            await queue.EnqueueAsync(new CommentPostProcessJob(Guid.CreateVersion7(), parentComment.Id, "First", "first@example.com"));
-            var secondReplyId = Guid.CreateVersion7();
+            await queue.EnqueueAsync(new CommentPostProcessJob(Guid.NewGuid(), parentComment.Id, "First", "first@example.com"));
+            var secondReplyId = Guid.NewGuid();
             await queue.EnqueueAsync(new CommentPostProcessJob(secondReplyId, parentComment.Id, "Second", "second@example.com"));
 
             queue.Complete();

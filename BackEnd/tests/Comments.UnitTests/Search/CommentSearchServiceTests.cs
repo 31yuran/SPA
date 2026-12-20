@@ -23,7 +23,7 @@ public class CommentSearchServiceTests
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:9200") };
         var service = new CommentSearchService(client, NullLogger<CommentSearchService>.Instance);
 
-        var id = Guid.CreateVersion7();
+        var id = Guid.NewGuid();
         await service.IndexAsync(id, null, null, "Alice", "alice@example.com", "<strong>Hello</strong> &amp; world", DateTime.UtcNow);
 
         Assert.Equal($"/comments/_doc/{id:D}", capturedPath);
@@ -42,7 +42,7 @@ public class CommentSearchServiceTests
         var service = new CommentSearchService(client, NullLogger<CommentSearchService>.Instance);
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            service.IndexAsync(Guid.CreateVersion7(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
+            service.IndexAsync(Guid.NewGuid(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
     }
 
     [Fact]
@@ -55,13 +55,13 @@ public class CommentSearchServiceTests
         var service = new CommentSearchService(client, NullLogger<CommentSearchService>.Instance);
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            service.IndexAsync(Guid.CreateVersion7(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
+            service.IndexAsync(Guid.NewGuid(), null, null, "Alice", "alice@example.com", "Hello", DateTime.UtcNow));
     }
 
     [Fact]
     public async Task SearchAsync_ParsesHitsAndHighlight()
     {
-        var commentId = Guid.CreateVersion7();
+        var commentId = Guid.NewGuid();
         var responseJson = $$"""
         {
           "hits": {

@@ -12,8 +12,8 @@ namespace Comments.UnitTests.Queue
         public async Task EnqueueAndRead_PreservesFifoOrder()
         {
             var queue = new ChannelCommentPostProcessQueue(capacity: 4);
-            var first = new CommentPostProcessJob(Guid.CreateVersion7(), Guid.CreateVersion7(), "Alice", "alice@example.com");
-            var second = new CommentPostProcessJob(Guid.CreateVersion7(), Guid.CreateVersion7(), "Bob", "bob@example.com");
+            var first = new CommentPostProcessJob(Guid.NewGuid(), Guid.NewGuid(), "Alice", "alice@example.com");
+            var second = new CommentPostProcessJob(Guid.NewGuid(), Guid.NewGuid(), "Bob", "bob@example.com");
 
             await queue.EnqueueAsync(first);
             await queue.EnqueueAsync(second);
@@ -32,8 +32,8 @@ namespace Comments.UnitTests.Queue
         public async Task EnqueueAsync_WaitsForReader_WhenChannelIsFull()
         {
             var queue = new ChannelCommentPostProcessQueue(capacity: 1);
-            var first = new CommentPostProcessJob(Guid.CreateVersion7(), Guid.CreateVersion7(), "Alice", "alice@example.com");
-            var second = new CommentPostProcessJob(Guid.CreateVersion7(), Guid.CreateVersion7(), "Bob", "bob@example.com");
+            var first = new CommentPostProcessJob(Guid.NewGuid(), Guid.NewGuid(), "Alice", "alice@example.com");
+            var second = new CommentPostProcessJob(Guid.NewGuid(), Guid.NewGuid(), "Bob", "bob@example.com");
 
             await queue.EnqueueAsync(first);
 

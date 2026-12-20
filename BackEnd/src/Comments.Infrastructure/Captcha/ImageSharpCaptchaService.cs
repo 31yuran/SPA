@@ -38,7 +38,7 @@ public class ImageSharpCaptchaService : ICaptchaService
     public CaptchaChallenge Generate()
     {
         var code = GenerateCode();
-        var captchaId = Guid.CreateVersion7();
+        var captchaId = Guid.NewGuid();
         var expiresAtUtc = DateTime.UtcNow.Add(CaptchaTtl);
 
         _store.Save(captchaId, code, expiresAtUtc);

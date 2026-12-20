@@ -68,7 +68,7 @@ public class CommentServiceTests
 
         var result = await service.CreateAsync(CreateValidCommand() with
         {
-            ParentId = Guid.CreateVersion7()
+            ParentId = Guid.NewGuid()
         });
 
         Assert.False(result.Succeeded);
@@ -113,8 +113,8 @@ public class CommentServiceTests
         var repository = new FakeCommentRepository();
         var storage = new FakeAttachmentStorage();
 
-        var root = Comment.CreateRoot(Guid.CreateVersion7(), "Root", "Root");
-        var parentReply = Comment.CreateReply(root, Guid.CreateVersion7(), "First", "First");
+        var root = Comment.CreateRoot(Guid.NewGuid(), "Root", "Root");
+        var parentReply = Comment.CreateReply(root, Guid.NewGuid(), "First", "First");
         repository.StoredComments[parentReply.Id] = parentReply;
 
         var service = CreateService(repository, captcha, storage);
@@ -214,7 +214,7 @@ public class CommentServiceTests
             UserName: "User123",
             Email: "user@example.com",
             HomePage: "https://example.com",
-            CaptchaId: Guid.CreateVersion7(),
+            CaptchaId: Guid.NewGuid(),
             CaptchaCode: "ABC123",
             Text: "Valid comment text",
             ParentId: null,
@@ -234,7 +234,7 @@ public class CommentServiceTests
         public int ValidateCalls { get; private set; }
 
         public CaptchaChallenge Generate() =>
-            new(Guid.CreateVersion7(), "data:image/png;base64,AA==", DateTime.UtcNow.AddMinutes(5));
+            new(Guid.NewGuid(), "data:image/png;base64,AA==", DateTime.UtcNow.AddMinutes(5));
 
         public bool ValidateAndConsume(Guid captchaId, string userInput)
         {
@@ -250,7 +250,7 @@ public class CommentServiceTests
 
         public Task<string> SaveAsync(byte[] content, string fileExtension, CancellationToken cancellationToken = default)
         {
-            var name = $"{Guid.CreateVersion7():N}{fileExtension}";
+            var name = $"{Guid.NewGuid():N}{fileExtension}";
             SavedFiles.Add(name);
             return Task.FromResult(name);
         }

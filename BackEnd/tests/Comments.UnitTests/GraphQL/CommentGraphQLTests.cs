@@ -112,7 +112,7 @@ public class CommentGraphQLTests
     [Fact]
     public async Task SearchCommentsQuery_DelegatesToSearchService()
     {
-        var hitId = Guid.CreateVersion7();
+        var hitId = Guid.NewGuid();
         var searchService = new StubCommentSearchService(new[]
         {
             new CommentSearchHitDto(hitId, null, null, "Bob", "bob@example.com", "Found <mark>GraphQL</mark>", DateTime.UtcNow)

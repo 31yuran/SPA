@@ -47,7 +47,7 @@ public sealed class Attachment
 
         return new Attachment
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.NewGuid(),
             CommentId = commentId,
             AttachmentType = AttachmentType.Image,
             OriginalFileName = originalFileName.Trim(),
@@ -77,7 +77,7 @@ public sealed class Attachment
 
         return new Attachment
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.NewGuid(),
             CommentId = commentId,
             AttachmentType = AttachmentType.Text,
             OriginalFileName = originalFileName.Trim(),

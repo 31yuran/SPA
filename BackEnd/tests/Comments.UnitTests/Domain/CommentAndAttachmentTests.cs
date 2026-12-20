@@ -26,7 +26,7 @@ public class CommentAndAttachmentTests
     [Fact]
     public void Comment_CreateRoot_SetsDepthZeroAndNullParents()
     {
-        var authorId = Guid.CreateVersion7();
+        var authorId = Guid.NewGuid();
 
         var root = Comment.CreateRoot(authorId, "Hello", "Hello");
 
@@ -40,7 +40,7 @@ public class CommentAndAttachmentTests
     [Fact]
     public void Comment_CreateReply_PreservesRootIdAcrossMultipleNestingLevels()
     {
-        var authorId = Guid.CreateVersion7();
+        var authorId = Guid.NewGuid();
         var root = Comment.CreateRoot(authorId, "Root", "Root");
 
         var firstReply = Comment.CreateReply(root, authorId, "Reply 1", "Reply 1");
@@ -59,13 +59,13 @@ public class CommentAndAttachmentTests
     public void Comment_CreateRoot_RejectsEmptyAuthorOrWhitespaceText()
     {
         Assert.Throws<ArgumentException>(() => Comment.CreateRoot(Guid.Empty, "Hello", "Hello"));
-        Assert.Throws<ArgumentException>(() => Comment.CreateRoot(Guid.CreateVersion7(), "   ", "Hello"));
+        Assert.Throws<ArgumentException>(() => Comment.CreateRoot(Guid.NewGuid(), "   ", "Hello"));
     }
 
     [Fact]
     public void Comment_SetAttachment_AllowsSingleAttachmentAndRejectsSecond()
     {
-        var comment = Comment.CreateRoot(Guid.CreateVersion7(), "With file", "With file");
+        var comment = Comment.CreateRoot(Guid.NewGuid(), "With file", "With file");
         var first = Attachment.CreateText(comment.Id, "note.txt", "abc.txt", "text/plain; charset=utf-8", 128);
         var second = Attachment.CreateText(comment.Id, "note2.txt", "def.txt", "text/plain; charset=utf-8", 64);
 
@@ -80,7 +80,7 @@ public class CommentAndAttachmentTests
     [InlineData(120, 90)]
     public void Attachment_CreateImage_AcceptsDimensionsWithinLimit(int width, int height)
     {
-        var commentId = Guid.CreateVersion7();
+        var commentId = Guid.NewGuid();
 
         var attachment = Attachment.CreateImage(
             commentId,
@@ -105,7 +105,7 @@ public class CommentAndAttachmentTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             Attachment.CreateImage(
-                Guid.CreateVersion7(),
+                Guid.NewGuid(),
                 "photo.png",
                 "stored.png",
                 "image/png",
@@ -117,7 +117,7 @@ public class CommentAndAttachmentTests
     [Fact]
     public void Attachment_CreateText_Enforces100KbLimit()
     {
-        var commentId = Guid.CreateVersion7();
+        var commentId = Guid.NewGuid();
 
         var valid = Attachment.CreateText(
             commentId,

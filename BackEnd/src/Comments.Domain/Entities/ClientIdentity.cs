@@ -28,7 +28,7 @@ public sealed class ClientIdentity
     {
         return new ClientIdentity
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.NewGuid(),
             UserName = userName.Trim(),
             Email = email.Trim(),
             HomePage = string.IsNullOrWhiteSpace(homePage) ? null : homePage.Trim(),

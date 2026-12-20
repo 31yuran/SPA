@@ -33,7 +33,7 @@ public sealed class Comment
 
         return new Comment
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.NewGuid(),
             ParentId = null,
             RootId = null,
             AuthorId = authorId,
@@ -55,7 +55,7 @@ public sealed class Comment
 
         return new Comment
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.NewGuid(),
             ParentId = parent.Id,
             RootId = parent.RootId ?? parent.Id,
             AuthorId = authorId,

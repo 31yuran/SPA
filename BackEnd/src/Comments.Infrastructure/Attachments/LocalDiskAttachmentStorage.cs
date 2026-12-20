@@ -24,7 +24,7 @@ public class LocalDiskAttachmentStorage : IAttachmentStorage
         CancellationToken cancellationToken = default)
     {
         var safeExtension = NormalizeExtension(fileExtension);
-        var storedFileName = $"{Guid.CreateVersion7():N}{safeExtension}";
+        var storedFileName = $"{Guid.NewGuid():N}{safeExtension}";
         var fullPath = ResolveSafePath(storedFileName);
 
         await File.WriteAllBytesAsync(fullPath, content, cancellationToken);
