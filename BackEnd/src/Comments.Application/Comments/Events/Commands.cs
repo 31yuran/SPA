@@ -1,9 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace Comments.Application.Comments.Events
+﻿namespace Comments.Application.Comments.Events
 {
-    public record CommentCreatedEvent(Guid CommentId, Guid? ParentId
-        , Guid? RootId, string AuthorUserName, string AuthorEmail);
+    public record CommentCreatedEvent(
+        Guid CommentId,
+        Guid? ParentId,
+        Guid? RootId,
+        string AuthorUserName,
+        string AuthorEmail,
+        string SanitizedHtml,
+        DateTime CreatedAt);
 }

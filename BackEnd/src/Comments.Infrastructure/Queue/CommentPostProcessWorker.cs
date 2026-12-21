@@ -1,62 +1,52 @@
 ﻿using Comments.Application.Comments.Interfaces;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
-namespace Comments.Infrastructure.Queue
+namespace Comments.Infrastructure.Queue;
+
+public class CommentPostProcessWorker : BackgroundService
 {
-    public  class CommentPostProcessWorker(
-        ICommentPostProcessQueue queue, IServiceScopeFactory scopeFactory,
-            ILogger<CommentPostProcessWorker> logger) : BackgroundService
+    private readonly ICommentPostProcessQueue _queue;
+    private readonly ILogger<CommentPostProcessWorker> _logger;
+
+    public CommentPostProcessWorker(
+        ICommentPostProcessQueue queue,
+        ILogger<CommentPostProcessWorker> logger)
     {
-        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        _queue = queue;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
         {
-            await foreach (var job in queue.ReadAllAsync(stoppingToken))
+            CommentPostProcessJob? job;
+            try
             {
-                try
-                {
-                    await ProcessJobAsync(job, stoppingToken);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex, "Error processing comment {CommentId}.", job.CommentId);
-                }
+                job = await _queue.DequeueAsync(stoppingToken);
             }
-        }
-
-        public override Task StopAsync(CancellationToken cancellationToken)
-        {
-            queue.Complete();
-            return base.StopAsync(cancellationToken);
-        }
-
-        private async Task ProcessJobAsync(CommentPostProcessJob job, CancellationToken cancellationToken)
-        {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var repository = scope.ServiceProvider.GetRequiredService<ICommentRepository>();
-            var notifier = scope.ServiceProvider.GetRequiredService<IParentReplyNotifier>();
-
-            var parent = await repository.GetByIdWithAuthorAsync(job.ParentId, cancellationToken);
-            if (parent is null || string.Equals(parent.Author.Email, job.AuthorEmail, StringComparison.OrdinalIgnoreCase))
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                return;
+                break;
             }
 
-            await notifier.NotifyAsync(
-                new ParentReplyNotification(
-                    job.CommentId,
-                    parent.Id,
-                    parent.Author.Email,
-                    parent.Author.UserName,
-                    job.AuthorUserName),
-                cancellationToken);
+            if (job is null)
+            {
+                break;
+            }
+
+            _logger.LogInformation(
+                "Background notification: {AuthorUserName} replied to comment {ParentId} (reply {CommentId}).",
+                job.AuthorUserName,
+                job.ParentId,
+                job.CommentId);
         }
+    }
+
+    public override Task StopAsync(CancellationToken cancellationToken)
+    {
+        _queue.Complete();
+        return base.StopAsync(cancellationToken);
     }
 }

@@ -12,11 +12,13 @@ public static class DependencyInjection
         services.AddSingleton<IXhtmlCommentValidator, XhtmlCommentValidator>();
         services.AddScoped<ICommentService, CommentService>();
 
-        services.AddScoped<IEventPublisher, ServiceProviderEventPublisher>();
-        services.AddScoped<IEventHandler<CommentCreatedEvent>, InvalidateCommentsCacheHandler>();
-        services.AddScoped<IEventHandler<CommentCreatedEvent>, EnqueueCommentPostProcessHandler>();
-        services.AddScoped<IEventHandler<CommentCreatedEvent>, BroadcastCommentRealtimeHandler>();
+        services.AddScoped<IEventPublisher, EventPublisher>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, UpdateVersionCommentsCacheHandler>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, CommentPostAddHandler>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, CommentRealtimeNotifierHandler>();
 
+        //services.AddScoped<IEventHandler<CommentCreatedEvent>, IndexCommentInElasticsearchHandler>();
+        services.AddScoped<IEventHandler<CommentCreatedEvent>, PublishCommentCreatedToRabbitMqHandler>();
 
         return services;
     }

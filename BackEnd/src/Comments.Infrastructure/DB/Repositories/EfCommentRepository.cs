@@ -2,28 +2,93 @@ using Comments.Application.Comments.Contracts;
 using Comments.Application.Comments.Interfaces;
 using Comments.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using StackExchange.Redis;
 
 namespace Comments.Infrastructure.DB.Repositories;
 
-public class EfCommentRepository(CommentsDbContext dbContext) : ICommentRepository
+public class EfCommentRepository : ICommentRepository
 {
-    public async Task<PagedResult<CommentDto>> GetPageAsync(
+    private readonly CommentsDbContext _dbContext;
+
+    public EfCommentRepository(CommentsDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    public Task<PagedResult<CommentDto>> GetPageAsync(
         CommentSortField sortBy,
         SortDirection sortDir,
         int page,
         int pageSize,
         CancellationToken cancellationToken = default)
     {
-        var rootQuery = dbContext.Comments
+        var rootQuery = _dbContext.Comments
             .AsNoTracking()
             .Where(c => c.ParentId == null);
 
+        return BuildPagedThreadsAsync(rootQuery, sortBy, sortDir, page, pageSize, cancellationToken);
+    }
+
+    public Task<PagedResult<CommentDto>> GetFilteredPageAsync(
+        CommentFilter filter,
+        CommentSortField sortBy,
+        SortDirection sortDir,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var rootQuery = _dbContext.Comments
+            .AsNoTracking()
+            .Where(c => c.ParentId == null);
+
+        if (!string.IsNullOrWhiteSpace(filter.UserName))
+        {
+            var userNameTerm = filter.UserName.Trim().ToLower();
+            rootQuery = rootQuery.Where(c => c.Author.UserName.ToLower().Contains(userNameTerm));
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Email))
+        {
+            var emailTerm = filter.Email.Trim().ToLower();
+            rootQuery = rootQuery.Where(c => c.Author.Email.ToLower().Contains(emailTerm));
+        }
+
+        if (filter.DateFrom.HasValue)
+        {
+            var fromUtc = filter.DateFrom.Value.UtcDateTime;
+            rootQuery = rootQuery.Where(c => c.CreatedAt >= fromUtc);
+        }
+
+        if (filter.DateTo.HasValue)
+        {
+            var toUtc = filter.DateTo.Value.UtcDateTime;
+            rootQuery = rootQuery.Where(c => c.CreatedAt <= toUtc);
+        }
+
+        return BuildPagedThreadsAsync(rootQuery, sortBy, sortDir, page, pageSize, cancellationToken);
+    }
+
+    private async Task<PagedResult<CommentDto>> BuildPagedThreadsAsync(
+        IQueryable<Comment> rootQuery,
+        CommentSortField sortBy,
+        SortDirection sortDir,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken)
+    {
         var totalCount = await rootQuery.CountAsync(cancellationToken);
         var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)pageSize);
 
         if (totalCount == 0)
         {
-            return new PagedResult<CommentDto>([], page, pageSize, 0, 0);
+            return new PagedResult<CommentDto>
+            {
+                Items = Array.Empty<CommentDto>(),
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = 0,
+                TotalPages = 0
+            };
         }
 
         var orderedRoots = ApplySorting(rootQuery, sortBy, sortDir);
@@ -37,12 +102,19 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
 
         if (roots.Count == 0)
         {
-            return new PagedResult<CommentDto>([], page, pageSize, totalCount, totalPages);
+            return new PagedResult<CommentDto>
+            {
+                Items = Array.Empty<CommentDto>(),
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = totalCount,
+                TotalPages = totalPages
+            };
         }
 
         var rootIds = roots.Select(r => r.Id).ToList();
 
-        var replies = await dbContext.Comments
+        var replies = await _dbContext.Comments
             .AsNoTracking()
             .Where(c => c.RootId != null && rootIds.Contains(c.RootId.Value))
             .Include(c => c.Author)
@@ -60,91 +132,141 @@ public class EfCommentRepository(CommentsDbContext dbContext) : ICommentReposito
             .Select(root => MapToThreadDto(root, repliesByParent))
             .ToList();
 
-        return new PagedResult<CommentDto>(items, page, pageSize, totalCount, totalPages);
+        return new PagedResult<CommentDto>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+            TotalPages = totalPages
+        };
     }
 
     public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-        dbContext.Comments.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-
-    public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        return dbContext.Comments.AsNoTracking().Include(c => c.Author)
-             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-    }
+        _dbContext.Comments.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
     public async Task AddAsync(
         ClientIdentity author,
         Comment comment,
         CancellationToken cancellationToken = default)
     {
-        dbContext.ClientIdentities.Add(author);
-        dbContext.Comments.Add(comment);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        _dbContext.ClientIdentities.Add(author);
+        _dbContext.Comments.Add(comment);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task AddRangeAsync(
+        IEnumerable<ClientIdentity> authors,
+        IEnumerable<Comment> comments,
+        CancellationToken cancellationToken = default)
+    {
+        _dbContext.ClientIdentities.AddRange(authors);
+        _dbContext.Comments.AddRange(comments);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<string>> DeleteAllAsync(CancellationToken cancellationToken = default)
+    {
+        var storedFileNames = await _dbContext.Attachments
+            .AsNoTracking()
+            .Select(a => a.StoredFileName)
+            .ToListAsync(cancellationToken);
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        await _dbContext.Attachments.ExecuteDeleteAsync(cancellationToken);
+        await _dbContext.Comments.ExecuteDeleteAsync(cancellationToken);
+        await _dbContext.ClientIdentities.ExecuteDeleteAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+        return storedFileNames;
     }
 
     public Task<AttachmentDownloadDto?> GetAttachmentByIdAsync(
         Guid attachmentId,
-        CancellationToken cancellationToken = default) =>
-        dbContext.Attachments
-            .AsNoTracking()
-            .Where(a => a.Id == attachmentId)
-            .Select(a => new AttachmentDownloadDto(
-                a.Id,
-                a.OriginalFileName,
-                a.StoredFileName,
-                a.ContentType))
-            .FirstOrDefaultAsync(cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        return _dbContext.Attachments
+               .AsNoTracking()
+               .Where(a => a.Id == attachmentId)
+               .Select(a => new AttachmentDownloadDto
+               {
+                   Id = a.Id,
+                   OriginalFileName = a.OriginalFileName,
+                   StoredFileName = a.StoredFileName,
+                   ContentType = a.ContentType
+               })
+               .FirstOrDefaultAsync(cancellationToken);
+    }
 
-    private static IOrderedQueryable<Comment> ApplySorting(
+    private IOrderedQueryable<Comment> ApplySorting(
         IQueryable<Comment> query,
         CommentSortField sortBy,
-        SortDirection sortDir) => (sortBy, sortDir) switch
+        SortDirection sortDir)
     {
-        (CommentSortField.UserName, SortDirection.Asc) =>
-            query.OrderBy(c => c.Author.UserName).ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id),
-        (CommentSortField.UserName, SortDirection.Desc) =>
-            query.OrderByDescending(c => c.Author.UserName).ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id),
-        (CommentSortField.Email, SortDirection.Asc) =>
-            query.OrderBy(c => c.Author.Email).ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id),
-        (CommentSortField.Email, SortDirection.Desc) =>
-            query.OrderByDescending(c => c.Author.Email).ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id),
-        (_, SortDirection.Asc) =>
-            query.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id),
-        _ =>
-            query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
-    };
+        var isAsc = sortDir == SortDirection.Asc;
+        IOrderedQueryable<Comment> ordered;
+
+        switch (sortBy)
+        {
+            case CommentSortField.UserName:
+                ordered = isAsc
+                    ? query.OrderBy(c => c.Author.UserName)
+                    : query.OrderByDescending(c => c.Author.UserName);
+                break;
+
+            case CommentSortField.Email:
+                ordered = isAsc 
+                    ? query.OrderBy(c => c.Author.Email) 
+                    : query.OrderByDescending(c => c.Author.Email);
+                break;
+
+            default:
+                return isAsc
+                    ? query.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+                    : query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id);
+        }
+
+        return ordered.ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id);
+    }
 
     private static CommentDto MapToThreadDto(
         Comment comment,
         IReadOnlyDictionary<Guid, IReadOnlyList<Comment>> repliesByParent)
     {
-        var childReplies = repliesByParent.TryGetValue(comment.Id, out var children)
-            ? children.Select(child => MapToThreadDto(child, repliesByParent)).ToList()
-            : [];
+        IReadOnlyList<CommentDto> childReplies = Array.Empty<CommentDto>();
+        if (repliesByParent.TryGetValue(comment.Id, out var children))
+        {
+            childReplies = children.Select(child => MapToThreadDto(child, repliesByParent)).ToList();
+        }
 
         var attachmentDto = comment.Attachment is null
             ? null
-            : new AttachmentDto(
-                comment.Attachment.Id,
-                comment.Attachment.AttachmentType,
-                comment.Attachment.OriginalFileName,
-                comment.Attachment.ContentType,
-                comment.Attachment.SizeBytes,
-                comment.Attachment.Width,
-                comment.Attachment.Height,
-                $"/api/attachments/{comment.Attachment.Id}");
+            : new AttachmentDto
+            {
+                Id = comment.Attachment.Id,
+                Type = comment.Attachment.AttachmentType,
+                OriginalFileName = comment.Attachment.OriginalFileName,
+                ContentType = comment.Attachment.ContentType,
+                SizeBytes = comment.Attachment.SizeBytes,
+                Width = comment.Attachment.Width,
+                Height = comment.Attachment.Height,
+                Url = $"/api/attachments/{comment.Attachment.Id}"
+            };
 
-        return new CommentDto(
-            comment.Id,
-            comment.ParentId,
-            comment.RootId,
-            comment.Author.UserName,
-            comment.Author.Email,
-            comment.Author.HomePage,
-            comment.SanitizedHtml,
-            comment.Depth,
-            comment.CreatedAt,
-            attachmentDto,
-            childReplies);
+        return new CommentDto
+        {
+            Id = comment.Id,
+            ParentId = comment.ParentId,
+            RootId = comment.RootId,
+            UserName = comment.Author.UserName,
+            Email = comment.Author.Email,
+            HomePage = comment.Author.HomePage,
+            SanitizedHtml = comment.SanitizedHtml,
+            Depth = comment.Depth,
+            CreatedAt = comment.CreatedAt,
+            Attachment = attachmentDto,
+            Replies = childReplies
+        };
     }
 }

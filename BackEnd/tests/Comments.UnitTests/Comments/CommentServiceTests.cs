@@ -1,3 +1,4 @@
+using System.Text;
 using Comments.Application.Attachments;
 using Comments.Application.Captcha;
 using Comments.Application.Comments.Contracts;
@@ -8,27 +9,54 @@ using Comments.Application.Security;
 using Comments.Domain.Entities;
 using Comments.Domain.Enums;
 using Comments.Infrastructure.Attachments;
-using Microsoft.EntityFrameworkCore;
-using System.Text;
+using Moq;
 
 namespace Comments.UnitTests.Comments;
 
 public class CommentServiceTests
 {
+    private readonly Mock<ICommentRepository> _repositoryMock = new();
+    private readonly Mock<ICaptchaService> _captchaMock = new();
+    private readonly Mock<IAttachmentStorage> _storageMock = new();
+    private readonly Mock<ICommentsCache> _cacheMock = new();
+    private readonly Mock<IEventPublisher> _eventPublisherMock = new();
+    private readonly Mock<ICommentSearchService> _searchServiceMock = new();
+
+    public CommentServiceTests()
+    {
+        _captchaMock
+            .Setup(x => x.ValidateAndConsume(It.IsAny<Guid>(), It.IsAny<string>()))
+            .Returns(true);
+
+        _storageMock
+            .Setup(x => x.SaveAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((byte[] _, string ext, CancellationToken _) => $"{Guid.NewGuid():N}{ext}");
+
+        _cacheMock
+            .Setup(x => x.GetOrCreateAsync(
+                It.IsAny<CommentSortField>(),
+                It.IsAny<SortDirection>(),
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<Func<CancellationToken, Task<PagedResult<CommentDto>>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((
+                CommentSortField _,
+                SortDirection _,
+                int _,
+                int _,
+                Func<CancellationToken, Task<PagedResult<CommentDto>>> func,
+                CancellationToken ct) => func(ct));
+    }
+
     [Fact]
     public async Task CreateAsync_ReturnsValidationFailureWithoutConsumingCaptcha_WhenFieldsInvalid()
     {
-        var captcha = new FakeCaptchaService(isValid: true);
-        var repository = new FakeCommentRepository();
-        var storage = new FakeAttachmentStorage();
-        var service = CreateService(repository, captcha, storage);
-
-        var command = CreateValidCommand() with
-        {
-            UserName = "Bad User!",
-            Email = "not-an-email",
-            HomePage = "javascript:alert(1)"
-        };
+        var service = CreateService();
+        var command = CreateValidCommand();
+        command.UserName = "Bad User!";
+        command.Email = "not-an-email";
+        command.HomePage = "javascript:alert(1)";
 
         var result = await service.CreateAsync(command);
 
@@ -37,60 +65,58 @@ public class CommentServiceTests
         Assert.True(result.Errors.ContainsKey("userName"));
         Assert.True(result.Errors.ContainsKey("email"));
         Assert.True(result.Errors.ContainsKey("homePage"));
-        Assert.Equal(0, captcha.ValidateCalls);
-        Assert.Equal(0, repository.AddCalls);
+
+        _captchaMock.Verify(x => x.ValidateAndConsume(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+        _repositoryMock.Verify(x => x.AddAsync(It.IsAny<ClientIdentity>(), It.IsAny<Comment>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task CreateAsync_FailsAndDoesNotSave_WhenCaptchaInvalid()
     {
-        var captcha = new FakeCaptchaService(isValid: false);
-        var repository = new FakeCommentRepository();
-        var storage = new FakeAttachmentStorage();
-        var service = CreateService(repository, captcha, storage);
+        _captchaMock
+            .Setup(x => x.ValidateAndConsume(It.IsAny<Guid>(), It.IsAny<string>()))
+            .Returns(false);
 
+        var service = CreateService();
         var result = await service.CreateAsync(CreateValidCommand());
 
         Assert.False(result.Succeeded);
         Assert.True(result.Errors.ContainsKey("captchaCode"));
-        Assert.Equal(1, captcha.ValidateCalls);
-        Assert.Equal(0, repository.AddCalls);
-        Assert.Empty(storage.SavedFiles);
+
+        _captchaMock.Verify(x => x.ValidateAndConsume(It.IsAny<Guid>(), It.IsAny<string>()), Times.Once);
+        _repositoryMock.Verify(x => x.AddAsync(It.IsAny<ClientIdentity>(), It.IsAny<Comment>(), It.IsAny<CancellationToken>()), Times.Never);
+        _storageMock.Verify(x => x.SaveAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task CreateAsync_ReturnsParentNotFound_WhenParentDoesNotExist()
     {
-        var captcha = new FakeCaptchaService(isValid: true);
-        var repository = new FakeCommentRepository();
-        var storage = new FakeAttachmentStorage();
-        var service = CreateService(repository, captcha, storage);
+        var service = CreateService();
+        var command = CreateValidCommand();
+        command.ParentId = Guid.NewGuid();
 
-        var result = await service.CreateAsync(CreateValidCommand() with
-        {
-            ParentId = Guid.CreateVersion7()
-        });
+        var result = await service.CreateAsync(command);
 
         Assert.False(result.Succeeded);
         Assert.True(result.ParentNotFound);
-        Assert.Equal(0, repository.AddCalls);
+        _repositoryMock.Verify(x => x.AddAsync(It.IsAny<ClientIdentity>(), It.IsAny<Comment>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task CreateAsync_PersistsRootCommentWithTextAttachmentAndSanitizedHtml()
     {
-        var captcha = new FakeCaptchaService(isValid: true);
-        var repository = new FakeCommentRepository();
-        var storage = new FakeAttachmentStorage();
-        var service = CreateService(repository, captcha, storage);
-
+        var service = CreateService();
         var txtBytes = Encoding.UTF8.GetBytes("Sample note");
         await using var txtStream = new MemoryStream(txtBytes);
 
-        var command = CreateValidCommand() with
+        var command = CreateValidCommand();
+        command.Text = "<strong>Hello</strong> & world";
+        command.Attachment = new UploadedAttachmentInput
         {
-            Text = "<strong>Hello</strong> & world",
-            Attachment = new UploadedAttachmentInput(txtStream, "note.txt", "text/plain", txtBytes.Length)
+            ContentStream = txtStream,
+            FileName = "note.txt",
+            ContentType = "text/plain",
+            SizeBytes = txtBytes.Length
         };
 
         var result = await service.CreateAsync(command);
@@ -102,268 +128,277 @@ public class CommentServiceTests
         Assert.NotNull(result.Comment.Attachment);
         Assert.Equal(AttachmentType.Text, result.Comment.Attachment.Type);
         Assert.Equal($"/api/attachments/{result.Comment.Attachment.Id}", result.Comment.Attachment.Url);
-        Assert.Single(storage.SavedFiles);
-        Assert.Equal(1, repository.AddCalls);
+
+        _storageMock.Verify(x => x.SaveAsync(It.IsAny<byte[]>(), ".txt", It.IsAny<CancellationToken>()), Times.Once);
+        _repositoryMock.Verify(x => x.AddAsync(It.IsAny<ClientIdentity>(), It.IsAny<Comment>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task CreateAsync_ComputesReplyRootIdAndDepthFromParent()
     {
-        var captcha = new FakeCaptchaService(isValid: true);
-        var repository = new FakeCommentRepository();
-        var storage = new FakeAttachmentStorage();
-
-        var root = Comment.CreateRoot(Guid.CreateVersion7(), "Root", "Root");
-        var parentReply = Comment.CreateReply(root, Guid.CreateVersion7(), "First", "First");
-        repository.StoredComments[parentReply.Id] = parentReply;
-
-        var service = CreateService(repository, captcha, storage);
-
-        var result = await service.CreateAsync(CreateValidCommand() with
+        var rootId = Guid.NewGuid();
+        var parentReply = new Comment
         {
-            ParentId = parentReply.Id
-        });
+            AuthorId = Guid.NewGuid(),
+            ParentId = rootId,
+            RootId = rootId,
+            RawText = "First",
+            SanitizedHtml = "First",
+            Depth = 1
+        };
+
+        _repositoryMock
+            .Setup(x => x.GetByIdAsync(parentReply.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(parentReply);
+
+        var service = CreateService();
+        var command = CreateValidCommand();
+        command.ParentId = parentReply.Id;
+
+        var result = await service.CreateAsync(command);
 
         Assert.True(result.Succeeded);
         Assert.NotNull(result.Comment);
         Assert.Equal(parentReply.Id, result.Comment.ParentId);
-        Assert.Equal(root.Id, result.Comment.RootId);
+        Assert.Equal(rootId, result.Comment.RootId);
         Assert.Equal(2, result.Comment.Depth);
     }
 
     [Fact]
     public async Task CreateAsync_DeletesSavedAttachmentFile_WhenRepositorySaveFails()
     {
-        var captcha = new FakeCaptchaService(isValid: true);
-        var repository = new FakeCommentRepository { ThrowOnAdd = true };
-        var storage = new FakeAttachmentStorage();
-        var service = CreateService(repository, captcha, storage);
+        _storageMock
+            .Setup(x => x.SaveAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("saved-rollback.txt");
 
+        _repositoryMock
+            .Setup(x => x.AddAsync(It.IsAny<ClientIdentity>(), It.IsAny<Comment>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Simulated DB failure."));
+
+        var service = CreateService();
         var txtBytes = "rollback test"u8.ToArray();
         await using var txtStream = new MemoryStream(txtBytes);
 
-        var command = CreateValidCommand() with
+        var command = CreateValidCommand();
+        command.Attachment = new UploadedAttachmentInput
         {
-            Attachment = new UploadedAttachmentInput(txtStream, "rollback.txt", "text/plain", txtBytes.Length)
+            ContentStream = txtStream,
+            FileName = "rollback.txt",
+            ContentType = "text/plain",
+            SizeBytes = txtBytes.Length
         };
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(command));
 
-        Assert.Single(storage.SavedFiles);
-        Assert.Single(storage.DeletedFiles);
-        Assert.Equal(storage.SavedFiles[0], storage.DeletedFiles[0]);
+        _storageMock.Verify(x => x.DeleteIfExistsAsync("saved-rollback.txt", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task GetCommentsAsync_NormalizesPageAndPageSizeBounds()
     {
-        var repository = new FakeCommentRepository();
-        var service = CreateService(repository, new FakeCaptchaService(true), new FakeAttachmentStorage());
+        _repositoryMock
+            .Setup(x => x.GetPageAsync(
+                It.IsAny<CommentSortField>(),
+                It.IsAny<SortDirection>(),
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CommentSortField _, SortDirection _, int page, int pageSize, CancellationToken _) =>
+                new PagedResult<CommentDto> { Page = page, PageSize = pageSize });
+
+        var service = CreateService();
 
         await service.GetCommentsAsync(CommentSortField.CreatedAt, SortDirection.Desc, page: -5, pageSize: 0);
-        Assert.Equal(1, repository.LastPage);
-        Assert.Equal(CommentService.DefaultPageSize, repository.LastPageSize);
+        _repositoryMock.Verify(x => x.GetPageAsync(
+            CommentSortField.CreatedAt,
+            SortDirection.Desc,
+            1,
+            CommentService.DefaultPageSize,
+            It.IsAny<CancellationToken>()), Times.Once);
 
         await service.GetCommentsAsync(CommentSortField.UserName, SortDirection.Asc, page: 2, pageSize: 500);
-        Assert.Equal(2, repository.LastPage);
-        Assert.Equal(CommentService.MaxPageSize, repository.LastPageSize);
+        _repositoryMock.Verify(x => x.GetPageAsync(
+            CommentSortField.UserName,
+            SortDirection.Asc,
+            2,
+            CommentService.MaxPageSize,
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task CreateAsync_InvalidatesCache_WhenCommentSaved()
+    public async Task FilterCommentsAsync_NormalizesFilterAndPagingBounds()
     {
-        var cache = new FakeCommentsCache();
-        var service = CreateService(new FakeCommentRepository(), new FakeCaptchaService(true), new FakeAttachmentStorage(), cache);
+        CommentFilter? capturedFilter = null;
+        _repositoryMock
+            .Setup(x => x.GetFilteredPageAsync(
+                It.IsAny<CommentFilter>(),
+                It.IsAny<CommentSortField>(),
+                It.IsAny<SortDirection>(),
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<CommentFilter, CommentSortField, SortDirection, int, int, CancellationToken>(
+                (filter, _, _, _, _, _) => capturedFilter = filter)
+            .ReturnsAsync((CommentFilter _, CommentSortField _, SortDirection _, int page, int pageSize, CancellationToken _) =>
+                new PagedResult<CommentDto> { Page = page, PageSize = pageSize });
+
+        var service = CreateService();
+        var dateFrom = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero);
+
+        await service.FilterCommentsAsync(
+            new CommentFilter
+            {
+                UserName = "  Alice  ",
+                Email = "   ",
+                DateFrom = dateFrom
+            },
+            CommentSortField.Email,
+            SortDirection.Asc,
+            page: 0,
+            pageSize: 250);
+
+        Assert.NotNull(capturedFilter);
+        Assert.Equal("Alice", capturedFilter.UserName);
+        Assert.Null(capturedFilter.Email);
+        Assert.Equal(dateFrom, capturedFilter.DateFrom);
+
+        _repositoryMock.Verify(x => x.GetFilteredPageAsync(
+            It.IsAny<CommentFilter>(),
+            CommentSortField.Email,
+            SortDirection.Asc,
+            1,
+            CommentService.MaxPageSize,
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateAsync_UpdatesCacheVersion_WhenCommentSaved()
+    {
+        var service = CreateService();
 
         var result = await service.CreateAsync(CreateValidCommand());
 
         Assert.True(result.Succeeded);
-        Assert.Equal(1, cache.InvalidateCalls);
+        _cacheMock.Verify(x => x.UpdateVersion(), Times.Once);
     }
 
     [Fact]
-    public async Task CreateAsync_DoesNotInvalidateCache_WhenValidationFails()
+    public async Task CreateAsync_DoesNotUpdateCacheVersion_WhenValidationFails()
     {
-        var cache = new FakeCommentsCache();
-        var service = CreateService(new FakeCommentRepository(), new FakeCaptchaService(false), new FakeAttachmentStorage(), cache);
+        _captchaMock
+            .Setup(x => x.ValidateAndConsume(It.IsAny<Guid>(), It.IsAny<string>()))
+            .Returns(false);
+
+        var service = CreateService();
 
         var result = await service.CreateAsync(CreateValidCommand());
 
         Assert.False(result.Succeeded);
-        Assert.Equal(0, cache.InvalidateCalls);
+        _cacheMock.Verify(x => x.UpdateVersion(), Times.Never);
     }
 
+    [Fact]
+    public async Task FillDB_CreatesRootCommentsWithAllRequiredFieldsAndUpdatesCache()
+    {
+        List<ClientIdentity>? capturedAuthors = null;
+        List<Comment>? capturedComments = null;
 
-    private static CommentService CreateService(
-        FakeCommentRepository repository,
-        FakeCaptchaService captchaService,
-        FakeAttachmentStorage storage,
-        FakeCommentsCache? commentsCache = null) =>
+        _repositoryMock
+            .Setup(x => x.AddRangeAsync(
+                It.IsAny<IEnumerable<ClientIdentity>>(),
+                It.IsAny<IEnumerable<Comment>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<IEnumerable<ClientIdentity>, IEnumerable<Comment>, CancellationToken>((authors, comments, _) =>
+            {
+                capturedAuthors = authors.ToList();
+                capturedComments = comments.ToList();
+            })
+            .Returns(Task.CompletedTask);
+
+        var service = CreateService();
+
+        var added = await service.FillDB(25);
+
+        Assert.Equal(25, added);
+        Assert.NotNull(capturedAuthors);
+        Assert.NotNull(capturedComments);
+        Assert.Equal(25, capturedAuthors.Count);
+        Assert.Equal(25, capturedComments.Count);
+
+        Assert.All(capturedAuthors, author =>
+        {
+            Assert.NotEqual(Guid.Empty, author.Id);
+            Assert.False(string.IsNullOrWhiteSpace(author.UserName));
+            Assert.False(string.IsNullOrWhiteSpace(author.Email));
+            Assert.False(string.IsNullOrWhiteSpace(author.IpAddress));
+            Assert.False(string.IsNullOrWhiteSpace(author.UserAgent));
+        });
+
+        Assert.All(capturedComments, comment =>
+        {
+            Assert.NotEqual(Guid.Empty, comment.Id);
+            Assert.NotEqual(Guid.Empty, comment.AuthorId);
+            Assert.Null(comment.ParentId);
+            Assert.Null(comment.RootId);
+            Assert.Equal(0, comment.Depth);
+            Assert.False(string.IsNullOrWhiteSpace(comment.RawText));
+            Assert.False(string.IsNullOrWhiteSpace(comment.SanitizedHtml));
+        });
+
+        _cacheMock.Verify(x => x.UpdateVersion(), Times.Once);
+        _searchServiceMock.Verify(x => x.IndexAsync(
+            It.IsAny<Guid>(),
+            null,
+            null,
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<DateTime>(),
+            It.IsAny<CancellationToken>()), Times.Exactly(25));
+    }
+
+    [Fact]
+    public async Task DeleteAllAsync_DeletesCommentsFilesCacheAndSearchIndex()
+    {
+        _repositoryMock
+            .Setup(x => x.DeleteAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { "a.png", "b.txt" });
+
+        var service = CreateService();
+
+        await service.DeleteAllAsync();
+
+        _repositoryMock.Verify(x => x.DeleteAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _storageMock.Verify(x => x.DeleteIfExistsAsync("a.png", It.IsAny<CancellationToken>()), Times.Once);
+        _storageMock.Verify(x => x.DeleteIfExistsAsync("b.txt", It.IsAny<CancellationToken>()), Times.Once);
+        _cacheMock.Verify(x => x.UpdateVersion(), Times.Once);
+        _searchServiceMock.Verify(x => x.DeleteAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private CommentService CreateService() =>
         new(
-            repository,
-            captchaService,
+            _repositoryMock.Object,
+            _captchaMock.Object,
             new XhtmlCommentValidator(),
             new ImageAttachmentProcessor(),
             new TextAttachmentProcessor(),
-            storage,
-            commentsCache ?? new FakeCommentsCache(),
-            new FakeEventPublisher());
+            _storageMock.Object,
+            _cacheMock.Object,
+            _eventPublisherMock.Object,
+            _searchServiceMock.Object);
 
     private static CreateCommentCommand CreateValidCommand() =>
-        new(
-            UserName: "User123",
-            Email: "user@example.com",
-            HomePage: "https://example.com",
-            CaptchaId: Guid.CreateVersion7(),
-            CaptchaCode: "ABC123",
-            Text: "Valid comment text",
-            ParentId: null,
-            IpAddress: "127.0.0.1",
-            UserAgent: "TestAgent/1.0",
-            Attachment: null);
-
-    private class FakeCaptchaService(bool isValid) : ICaptchaService
-    {
-        public int ValidateCalls { get; private set; }
-
-        public CaptchaChallenge Generate() =>
-            new(Guid.CreateVersion7(), "data:image/png;base64,AA==", DateTime.UtcNow.AddMinutes(5));
-
-        public bool ValidateAndConsume(Guid captchaId, string userInput)
+        new()
         {
-            ValidateCalls++;
-            return isValid;
-        }
-    }
-
-    private class FakeAttachmentStorage : IAttachmentStorage
-    {
-        public List<string> SavedFiles { get; } = [];
-        public List<string> DeletedFiles { get; } = [];
-
-        public Task<string> SaveAsync(byte[] content, string fileExtension, CancellationToken cancellationToken = default)
-        {
-            var name = $"{Guid.CreateVersion7():N}{fileExtension}";
-            SavedFiles.Add(name);
-            return Task.FromResult(name);
-        }
-
-        public Task<Stream?> OpenReadAsync(string storedFileName, CancellationToken cancellationToken = default) =>
-            Task.FromResult<Stream?>(null);
-
-        public Task DeleteIfExistsAsync(string storedFileName, CancellationToken cancellationToken = default)
-        {
-            DeletedFiles.Add(storedFileName);
-            return Task.CompletedTask;
-        }
-    }
-
-    private class FakeCommentRepository : ICommentRepository
-    {
-        public Dictionary<Guid, Comment> StoredComments { get; } = [];
-        public int AddCalls { get; private set; }
-        public bool ThrowOnAdd { get; set; }
-        public int LastPage { get; private set; }
-        public int LastPageSize { get; private set; }
-
-        public Task<PagedResult<CommentDto>> GetPageAsync(
-            CommentSortField sortBy,
-            SortDirection sortDir,
-            int page,
-            int pageSize,
-            CancellationToken cancellationToken = default)
-        {
-            LastPage = page;
-            LastPageSize = pageSize;
-            return Task.FromResult(new PagedResult<CommentDto>([], page, pageSize, 0, 0));
-        }
-
-        public Task<Comment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-            Task.FromResult(StoredComments.GetValueOrDefault(id));
-
-        public Task AddAsync(ClientIdentity author, Comment comment, CancellationToken cancellationToken = default)
-        {
-            AddCalls++;
-            if (ThrowOnAdd)
-            {
-                throw new InvalidOperationException("Simulated DB failure.");
-            }
-
-            StoredComments[comment.Id] = comment;
-            return Task.CompletedTask;
-        }
-
-        public Task<AttachmentDownloadDto?> GetAttachmentByIdAsync(Guid attachmentId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<AttachmentDownloadDto?>(null);
-
-        public Task<Comment?> GetByIdWithAuthorAsync(Guid id, CancellationToken cancellationToken = default)=>
-            Task.FromResult(StoredComments.GetValueOrDefault(id));
-    }
-
-    private class FakeCommentPostProcessQueue: ICommentPostProcessQueue
-    {
-        private readonly Queue<CommentPostProcessJob> _jobs = new();
-        private bool _isCompleted;
-        public ValueTask EnqueueAsync(CommentPostProcessJob job, CancellationToken cancellationToken = default)
-        {
-            if (_isCompleted)
-            {
-                throw new InvalidOperationException("Queue is completed.");
-            }
-            _jobs.Enqueue(job);
-            return ValueTask.CompletedTask;
-        }
-        public async IAsyncEnumerable<CommentPostProcessJob> ReadAllAsync(CancellationToken cancellationToken)
-        {
-            while (_jobs.Count > 0 || !_isCompleted)
-            {
-                while (_jobs.Count > 0)
-                {
-                    yield return _jobs.Dequeue();
-                }
-                await Task.Delay(50, cancellationToken);
-            }
-        }
-        public void Complete()
-        {
-            _isCompleted = true;
-        }
-    }
-
-    private class FakeCommentsCache : ICommentsCache
-    {
-        public int InvalidateCalls { get; private set; }
-
-        public Task<PagedResult<CommentDto>> GetOrCreateAsync(
-            CommentSortField sortBy, SortDirection sortDir
-            , int page, int pageSize
-            , Func<CancellationToken, Task<PagedResult<CommentDto>>> func
-            , CancellationToken cancellationToken = default)
-        {
-            return func(cancellationToken);
-        }
-
-        public Task<PagedResult<CommentDto>> GetOrCreateThreadsAsync(
-            CommentSortField sortBy,
-            SortDirection sortDir,
-            int page,
-            int pageSize,
-            Func<CancellationToken, Task<PagedResult<CommentDto>>> factory,
-            CancellationToken cancellationToken = default) =>
-            factory(cancellationToken);
-
-        public void Invalidate() => InvalidateCalls++;
-    }
-
-    private class FakeEventPublisher : IEventPublisher
-    {
-        public List<object> PublishedEvents { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent domainEvent, CancellationToken cancellationToken = default)
-        {
-            PublishedEvents.Add(domainEvent!);
-            return Task.CompletedTask;
-        }
-    }
-
+            UserName = "User123",
+            Email = "user@example.com",
+            HomePage = "https://example.com",
+            CaptchaId = Guid.NewGuid(),
+            CaptchaCode = "ABC123",
+            Text = "Valid comment text",
+            ParentId = null,
+            IpAddress = "127.0.0.1",
+            UserAgent = "TestAgent/1.0",
+            Attachment = null
+        };
 }

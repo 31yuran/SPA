@@ -1,8 +1,11 @@
+using Comments.Api.GraphQL;
 using Comments.Api.Hubs;
 using Comments.Api.Infrastructure;
 using Comments.Application;
 using Comments.Application.Comments.Interfaces;
 using Comments.Infrastructure;
+using Comments.Infrastructure.Attachments;
+using Comments.Infrastructure.Messaging;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json.Serialization;
 
@@ -12,11 +15,27 @@ var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
-var uploadsPath = builder.Configuration["Storage:UploadsPath"] ?? "uploads";
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+
+var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
+var elasticsearchUrl = builder.Configuration["Elasticsearch:Url"];
+var rabbitMqOptions = builder.Configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>();
+var storageOptions = builder.Configuration
+    .GetSection(StorageOptions.SectionName)
+    .Get<StorageOptions>() ?? new StorageOptions();
+var uploadsPath = string.IsNullOrWhiteSpace(storageOptions.UploadsPath)
+    ? "uploads"
+    : storageOptions.UploadsPath;
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 
 builder.Services.AddApplication();
-builder.Services.AddInfrastructure(connectionString, uploadsPath);
+builder.Services.AddInfrastructure(
+    connectionString,
+    uploadsPath,
+    redisConnectionString,
+    elasticsearchUrl,
+    rabbitMqOptions,
+    storageOptions.BlobConnectionString,
+    storageOptions.BlobContainerName);
 
 builder.Services
     .AddControllers()
@@ -24,12 +43,12 @@ builder.Services
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 builder.Services.AddSignalR();
 builder.Services.AddScoped<ICommentRealtimeNotifier, SignalRCommentRealtimeNotifier>();
+builder.Services.AddCommentsGraphQL();
 
 builder.Services.AddCors(options =>
 {
@@ -52,7 +71,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseForwardedHeaders();
 
 app.Use(async (context, next) =>
@@ -62,9 +81,10 @@ app.Use(async (context, next) =>
     headers["X-Frame-Options"] = "DENY";
     headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
 
-    var isSwaggerUi = app.Environment.IsDevelopment() &&
-        context.Request.Path.StartsWithSegments("/swagger");
-    if (!isSwaggerUi)
+    var isDevToolUi = app.Environment.IsDevelopment() &&
+        (context.Request.Path.StartsWithSegments("/swagger") ||
+         context.Request.Path.StartsWithSegments("/graphql"));
+    if (!isDevToolUi)
     {
         headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
     }
@@ -82,12 +102,13 @@ if (app.Environment.IsDevelopment())
 
 if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:AutoMigrate"))
 {
-    await app.Services.ApplyDatabaseMigrationsAsync();
+    await app.Services.EnsureDatabaseCreatedAsync();
 }
 
 app.MapControllers();
 app.MapGet("/", () => "Comments API");
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapHub<CommentsHub>("/hubs/comments");
+app.MapGraphQL("/graphql");
 
 app.Run();

@@ -69,3 +69,33 @@ export interface ProblemDetailsResponse {
   status?: number
   errors?: Record<string, string[]>
 }
+
+export interface CommentSearchHitDto {
+  commentId: string
+  parentId: string | null
+  rootId: string | null
+  userName: string
+  email: string
+  highlightedText: string
+  createdAt: string
+}
+
+export interface CommentFilterValues {
+  userName: string
+  email: string
+  dateFrom: string
+  dateTo: string
+}
+
+export interface FilterCommentsGraphQlParams extends FetchCommentsParams {
+  userName?: string
+  email?: string
+  dateFrom?: string
+  dateTo?: string
+}
+
+export interface GraphQlExecutedQuery {
+  query: string
+  variables: Record<string, unknown>
+}
+

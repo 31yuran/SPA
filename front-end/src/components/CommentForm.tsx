@@ -1,24 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, FormEvent } from 'react'
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react'
 import {
   ApiRequestError,
   createComment,
   fetchCaptcha,
   previewComment,
 } from '../api/commentsApi'
-import type { CaptchaChallenge, CommentThreadDto } from '../api/types'
+import { CaptchaChallenge, CommentThreadDto } from '../api/types'
 import { sanitizeCommentHtml } from '../utils/sanitizeHtml'
 import {
   isValidHttpUrl,
   validateAttachmentFile,
   validateCommentForm,
-  validateCommentXhtmlClient,
 } from '../utils/validateCommentForm'
 
 interface CommentFormProps {
   replyTarget: CommentThreadDto | null
   onCancelReply: () => void
-  onCommentCreated: (createdCommentId: string) => void
+  onCommentCreated: () => void
 }
 
 function escapeAttribute(value: string): string {
@@ -42,9 +40,7 @@ export function CommentForm({
   const [attachment, setAttachment] = useState<File | null>(null)
 
   const [captcha, setCaptcha] = useState<CaptchaChallenge | null>(null)
-  const [captchaReloadKey, setCaptchaReloadKey] = useState(0)
-  const [settledCaptchaKey, setSettledCaptchaKey] = useState(-1)
-  const captchaLoading = settledCaptchaKey !== captchaReloadKey
+  const [captchaLoading, setCaptchaLoading] = useState(true)
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
   const [generalError, setGeneralError] = useState<string | null>(null)
@@ -61,33 +57,47 @@ export function CommentForm({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-  const refreshCaptcha = useCallback(() => {
-    setCaptchaReloadKey((k) => k + 1)
-  }, [])
+  async function loadCaptcha() {
+    setCaptchaLoading(true)
+    try {
+      const challenge = await fetchCaptcha()
+      setCaptcha(challenge)
+    } catch {
+      setCaptcha(null)
+    } finally {
+      setCaptchaLoading(false)
+    }
+  }
 
   useEffect(() => {
-    const controller = new AbortController()
-    const currentKey = captchaReloadKey
+    let cancelled = false
 
-    fetchCaptcha(controller.signal)
+    fetchCaptcha()
       .then((challenge) => {
-        setCaptcha(challenge)
-        setSettledCaptchaKey(currentKey)
+        if (!cancelled) {
+          setCaptcha(challenge)
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) {
+        if (!cancelled) {
           setCaptcha(null)
-          setSettledCaptchaKey(currentKey)
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCaptchaLoading(false)
         }
       })
 
-    return () => controller.abort()
-  }, [captchaReloadKey])
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
-  const wrapSelection = (openTag: string, closeTag: string, fallbackText = '') => {
+  function wrapSelection(openTag: string, closeTag: string, fallbackText = '') {
     const textarea = textareaRef.current
     if (!textarea) {
-      setText((prev) => `${prev}${openTag}${fallbackText}${closeTag}`)
+      setText(text + openTag + fallbackText + closeTag)
       return
     }
 
@@ -104,13 +114,13 @@ export function CommentForm({
       ? start + openTag.length + selected.length + closeTag.length
       : start + openTag.length
 
-    requestAnimationFrame(() => {
+    setTimeout(() => {
       textarea.focus()
       textarea.setSelectionRange(cursorPosition, cursorPosition)
-    })
+    }, 0)
   }
 
-  const handleInsertLink = () => {
+  function handleInsertLink() {
     if (!isValidHttpUrl(linkUrl)) {
       setLinkError('Укажите корректный URL (http:// или https://).')
       return
@@ -129,11 +139,10 @@ export function CommentForm({
     setLinkError(null)
   }
 
-  const handlePreview = async () => {
+  async function handlePreview() {
     setGeneralError(null)
-    const clientTextError = validateCommentXhtmlClient(text)
-    if (clientTextError) {
-      setFieldErrors((prev) => ({ ...prev, text: [clientTextError] }))
+    if (!text.trim()) {
+      setFieldErrors({ ...fieldErrors, text: ['Введите текст комментария.'] })
       setPreviewHtml(null)
       return
     }
@@ -141,15 +150,13 @@ export function CommentForm({
     setIsPreviewLoading(true)
     try {
       const result = await previewComment(text)
-      setFieldErrors((prev) => {
-        const next = { ...prev }
-        delete next.text
-        return next
-      })
+      const nextErrors = { ...fieldErrors }
+      delete nextErrors.text
+      setFieldErrors(nextErrors)
       setPreviewHtml(sanitizeCommentHtml(result.sanitizedHtml))
-    } catch (err: unknown) {
+    } catch (err) {
       if (err instanceof ApiRequestError) {
-        setFieldErrors((prev) => ({ ...prev, ...err.fieldErrors }))
+        setFieldErrors({ ...fieldErrors, ...err.fieldErrors })
         if (Object.keys(err.fieldErrors).length === 0) {
           setGeneralError(err.message)
         }
@@ -162,35 +169,31 @@ export function CommentForm({
     }
   }
 
-  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0] ?? null
     setAttachment(selected)
 
     const error = validateAttachmentFile(selected)
-    setFieldErrors((prev) => {
-      const next = { ...prev }
-      if (error) {
-        next.attachment = [error]
-      } else {
-        delete next.attachment
-      }
-      return next
-    })
+    const nextErrors = { ...fieldErrors }
+    if (error) {
+      nextErrors.attachment = [error]
+    } else {
+      delete nextErrors.attachment
+    }
+    setFieldErrors(nextErrors)
   }
 
-  const handleClearAttachment = () => {
+  function handleClearAttachment() {
     setAttachment(null)
     if (fileInputRef.current) {
       fileInputRef.current.value = ''
     }
-    setFieldErrors((prev) => {
-      const next = { ...prev }
-      delete next.attachment
-      return next
-    })
+    const nextErrors = { ...fieldErrors }
+    delete nextErrors.attachment
+    setFieldErrors(nextErrors)
   }
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setGeneralError(null)
 
@@ -216,7 +219,7 @@ export function CommentForm({
     setIsSubmitting(true)
 
     try {
-      const created = await createComment({
+      await createComment({
         userName: userName.trim(),
         email: email.trim(),
         homePage: homePage.trim() || undefined,
@@ -236,9 +239,9 @@ export function CommentForm({
       setPreviewHtml(null)
       setIsLinkDialogOpen(false)
       onCancelReply()
-      onCommentCreated(created.id)
-      refreshCaptcha()
-    } catch (err: unknown) {
+      onCommentCreated()
+      loadCaptcha()
+    } catch (err) {
       if (err instanceof ApiRequestError) {
         setFieldErrors(err.fieldErrors)
         if (Object.keys(err.fieldErrors).length === 0) {
@@ -249,13 +252,13 @@ export function CommentForm({
       }
 
       setCaptchaCode('')
-      refreshCaptcha()
+      loadCaptcha()
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  const renderFieldError = (field: string) => {
+  function renderFieldError(field: string) {
     const errors = fieldErrors[field]
     if (!errors || errors.length === 0) {
       return null
@@ -362,7 +365,7 @@ export function CommentForm({
               type="button"
               className={`tag-button ${isLinkDialogOpen ? 'active' : ''}`}
               onClick={() => {
-                setIsLinkDialogOpen((prev) => !prev)
+                setIsLinkDialogOpen(!isLinkDialogOpen)
                 setLinkError(null)
               }}
               title="Ссылка <a href='' title=''>"
@@ -476,7 +479,7 @@ export function CommentForm({
               type="button"
               className="retry-button"
               disabled={captchaLoading}
-              onClick={refreshCaptcha}
+              onClick={loadCaptcha}
             >
               Обновить
             </button>
@@ -502,7 +505,7 @@ export function CommentForm({
             type="button"
             className="secondary-button"
             disabled={isPreviewLoading || isSubmitting}
-            onClick={() => void handlePreview()}
+            onClick={handlePreview}
           >
             {isPreviewLoading ? 'Проверка...' : 'Предпросмотр'}
           </button>

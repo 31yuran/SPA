@@ -1,4 +1,5 @@
-import type {
+import { useState } from 'react'
+import {
   CommentSortField,
   CommentThreadDto,
   SortDirection,
@@ -24,12 +25,6 @@ const SORTABLE_COLUMNS: { field: CommentSortField; label: string }[] = [
 ]
 
 function extractPlainTextPreview(sanitizedHtml: string): string {
-  if (typeof DOMParser !== 'undefined') {
-    const doc = new DOMParser().parseFromString(sanitizedHtml, 'text/html')
-    const text = doc.body.textContent ?? ''
-    return text.length > 140 ? `${text.slice(0, 140)}…` : text
-  }
-
   const stripped = sanitizedHtml.replace(/<[^>]*>/g, '')
   return stripped.length > 140 ? `${stripped.slice(0, 140)}…` : stripped
 }
@@ -52,6 +47,7 @@ export function CommentsTable({
   onSortChange,
   onPageChange,
 }: CommentsTableProps) {
+  const [isCollapsed, setIsCollapsed] = useState(false)
   const effectiveTotalPages = Math.max(totalPages, 1)
 
   const renderSortIndicator = (field: CommentSortField) => {
@@ -68,78 +64,92 @@ export function CommentsTable({
 
   return (
     <section className="comments-section" aria-label="Список комментариев">
-      <div className="table-wrapper">
-        <table className="comments-table">
-          <thead>
-            <tr>
-              {SORTABLE_COLUMNS.map((col) => (
-                <th key={col.field} scope="col">
-                  <button
-                    type="button"
-                    className={`sort-button ${sortBy === col.field ? 'active' : ''}`}
-                    onClick={() => onSortChange(col.field)}
-                    disabled={isLoading}
-                  >
-                    <span>{col.label}</span>
-                    {renderSortIndicator(col.field)}
-                  </button>
-                </th>
-              ))}
-              <th scope="col">Комментарий</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {items.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="empty-cell">
-                  {isLoading
-                    ? 'Загрузка комментариев...'
-                    : 'Пока нет ни одного комментария.'}
-                </td>
-              </tr>
-            ) : (
-              items.map((item) => {
-                const repliesCount = countAllReplies(item)
-                return (
-                  <tr key={item.id}>
-                    <td>
-                      {item.homePage ? (
-                        <a
-                          href={item.homePage}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="author-link"
-                        >
-                          {item.userName}
-                        </a>
-                      ) : (
-                        <strong>{item.userName}</strong>
-                      )}
-                    </td>
-                    <td>{item.email}</td>
-                    <td className="nowrap">
-                      {formatCommentDate(item.createdAt)}
-                    </td>
-                    <td>
-                      <div className="comment-preview-cell">
-                        <a href={`#comment-${item.id}`} className="thread-jump-link">
-                          {extractPlainTextPreview(item.sanitizedHtml)}
-                        </a>
-                        {repliesCount > 0 && (
-                          <span className="replies-badge">
-                            Ответов: {repliesCount}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })
-            )}
-          </tbody>
-        </table>
+      <div className="comments-table-header">
+        <span className="comments-table-title">Таблица комментариев</span>
+        <button
+          type="button"
+          className="retry-button"
+          aria-expanded={!isCollapsed}
+          onClick={() => setIsCollapsed((collapsed) => !collapsed)}
+        >
+          {isCollapsed ? 'Развернуть' : 'Свернуть'}
+        </button>
       </div>
+
+      {!isCollapsed && (
+        <div className="table-wrapper">
+          <table className="comments-table">
+            <thead>
+              <tr>
+                {SORTABLE_COLUMNS.map((col) => (
+                  <th key={col.field} scope="col">
+                    <button
+                      type="button"
+                      className={`sort-button ${sortBy === col.field ? 'active' : ''}`}
+                      onClick={() => onSortChange(col.field)}
+                      disabled={isLoading}
+                    >
+                      <span>{col.label}</span>
+                      {renderSortIndicator(col.field)}
+                    </button>
+                  </th>
+                ))}
+                <th scope="col">Комментарий</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {items.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="empty-cell">
+                    {isLoading
+                      ? 'Загрузка комментариев...'
+                      : 'Пока нет ни одного комментария.'}
+                  </td>
+                </tr>
+              ) : (
+                items.map((item) => {
+                  const repliesCount = countAllReplies(item)
+                  return (
+                    <tr key={item.id}>
+                      <td>
+                        {item.homePage ? (
+                          <a
+                            href={item.homePage}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="author-link"
+                          >
+                            {item.userName}
+                          </a>
+                        ) : (
+                          <strong>{item.userName}</strong>
+                        )}
+                      </td>
+                      <td>{item.email}</td>
+                      <td className="nowrap">
+                        {formatCommentDate(item.createdAt)}
+                      </td>
+                      <td>
+                        <div className="comment-preview-cell">
+                          <a href={`#comment-${item.id}`} className="thread-jump-link">
+                            {extractPlainTextPreview(item.sanitizedHtml)}
+                          </a>
+                          {repliesCount > 0 && (
+                            <span className="replies-badge">
+                              Ответов: {repliesCount}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="pagination-bar">
         <button

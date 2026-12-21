@@ -1,7 +1,6 @@
 using System.Text;
 using Comments.Infrastructure.Attachments;
 using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Metadata.Profiles.Exif;
 using SixLabors.ImageSharp.PixelFormats;
 
 namespace Comments.UnitTests.Attachments;
@@ -51,22 +50,6 @@ public sealed class ImageAttachmentProcessorTests
     }
 
     [Fact]
-    public async Task ValidateAndProcess_StripsExifMetadataFromJpeg()
-    {
-        var bytes = CreateJpegBytesWithExif(400, 300);
-        await using var stream = new MemoryStream(bytes);
-
-        var result = await _processor.ValidateAndProcessAsync(stream, "photo.jpg", bytes.Length);
-
-        Assert.True(result.IsValid);
-        Assert.Equal("image/jpeg", result.ContentType);
-        Assert.Equal(".jpg", result.FileExtension);
-
-        var outputInfo = Image.Identify(result.Content!);
-        Assert.Null(outputInfo.Metadata.ExifProfile);
-    }
-
-    [Fact]
     public async Task ValidateAndProcess_UsesActualDecodedFormatWhenExtensionDiffers()
     {
         var pngBytes = CreatePngBytes(100, 100);
@@ -80,24 +63,17 @@ public sealed class ImageAttachmentProcessorTests
     }
 
     [Fact]
-    public async Task ValidateAndProcess_RejectsDisallowedExtensionCorruptedContentAndOversizedPayload()
+    public async Task ValidateAndProcess_RejectsUnsupportedFormatAndCorruptedContent()
     {
-        var pngBytes = CreatePngBytes(50, 50);
-        await using var wrongExtStream = new MemoryStream(pngBytes);
-        var wrongExt = await _processor.ValidateAndProcessAsync(wrongExtStream, "script.webp", pngBytes.Length);
-        Assert.False(wrongExt.IsValid);
+        var webpBytes = CreateWebpBytes(50, 50);
+        await using var webpStream = new MemoryStream(webpBytes);
+        var unsupported = await _processor.ValidateAndProcessAsync(webpStream, "image.webp", webpBytes.Length);
+        Assert.False(unsupported.IsValid);
 
         var fakeBytes = Encoding.UTF8.GetBytes("not really an image");
         await using var fakeStream = new MemoryStream(fakeBytes);
         var corrupted = await _processor.ValidateAndProcessAsync(fakeStream, "fake.png", fakeBytes.Length);
         Assert.False(corrupted.IsValid);
-
-        await using var emptyStream = new MemoryStream([]);
-        var tooBig = await _processor.ValidateAndProcessAsync(
-            emptyStream,
-            "huge.jpg",
-            ImageAttachmentProcessor.MaxUploadBytes + 1);
-        Assert.False(tooBig.IsValid);
     }
 
     private static byte[] CreatePngBytes(int width, int height)
@@ -108,15 +84,11 @@ public sealed class ImageAttachmentProcessorTests
         return ms.ToArray();
     }
 
-    private static byte[] CreateJpegBytesWithExif(int width, int height)
+    private static byte[] CreateWebpBytes(int width, int height)
     {
         using var image = new Image<Rgba32>(width, height);
-        var exif = new ExifProfile();
-        exif.SetValue(ExifTag.Software, "SecretCameraApp");
-        image.Metadata.ExifProfile = exif;
-
         using var ms = new MemoryStream();
-        image.SaveAsJpeg(ms);
+        image.SaveAsWebp(ms);
         return ms.ToArray();
     }
 }

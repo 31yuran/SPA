@@ -1,4 +1,4 @@
-import type { AttachmentDto, CommentThreadDto } from '../api/types'
+import { AttachmentDto, CommentThreadDto } from '../api/types'
 import { formatCommentDate } from '../utils/formatDate'
 import { sanitizeCommentHtml } from '../utils/sanitizeHtml'
 

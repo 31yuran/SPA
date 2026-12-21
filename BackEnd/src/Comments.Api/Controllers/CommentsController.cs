@@ -1,5 +1,6 @@
 using Comments.Api.Contracts;
 using Comments.Application.Comments.Contracts;
+using Comments.Application.Comments.Interfaces;
 using Comments.Application.Comments.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -7,10 +8,33 @@ namespace Comments.Api.Controllers;
 
 [ApiController]
 [Route("api/comments")]
-public class CommentsController(ICommentService commentService) : ControllerBase
+public class CommentsController : ControllerBase
 {
+    private readonly ICommentService _commentService;
+    private readonly ICommentSearchService _searchService;
+
+    public CommentsController(ICommentService commentService, ICommentSearchService searchService)
+    {
+        _commentService = commentService;
+        _searchService = searchService;
+    }
+
+    [HttpGet("search")]
+    public async Task<ActionResult<IReadOnlyList<CommentSearchHitDto>>> Search(
+        [FromQuery] string q = "",
+        [FromQuery] int limit = 20,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            return Ok(Array.Empty<CommentSearchHitDto>());
+        }
+
+        var hits = await _searchService.SearchAsync(q.Trim(), Math.Clamp(limit, 1, 50), cancellationToken);
+        return Ok(hits);
+    }
+
     [HttpGet]
-    [ProducesResponseType(typeof(PagedResult<CommentDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<CommentDto>>> GetComments(
         [FromQuery] CommentSortField sortBy = CommentSortField.CreatedAt,
         [FromQuery] SortDirection sortDir = SortDirection.Desc,
@@ -18,7 +42,7 @@ public class CommentsController(ICommentService commentService) : ControllerBase
         [FromQuery] int pageSize = CommentService.DefaultPageSize,
         CancellationToken cancellationToken = default)
     {
-        var result = await commentService.GetCommentsAsync(
+        var result = await _commentService.GetCommentsAsync(
             sortBy,
             sortDir,
             page,
@@ -29,11 +53,6 @@ public class CommentsController(ICommentService commentService) : ControllerBase
     }
 
     [HttpPost]
-    [RequestSizeLimit(6 * 1024 * 1024)]
-    [RequestFormLimits(MultipartBodyLengthLimit = 6 * 1024 * 1024)]
-    [ProducesResponseType(typeof(CommentDto), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CommentDto>> CreateComment(
         [FromForm] CreateCommentFormRequest request,
         CancellationToken cancellationToken = default)
@@ -41,25 +60,29 @@ public class CommentsController(ICommentService commentService) : ControllerBase
         await using var attachmentStream = request.Attachment?.OpenReadStream();
         var attachmentInput = request.Attachment is null || attachmentStream is null
             ? null
-            : new UploadedAttachmentInput(
-                attachmentStream,
-                request.Attachment.FileName,
-                request.Attachment.ContentType,
-                request.Attachment.Length);
+            : new UploadedAttachmentInput
+            {
+                ContentStream = attachmentStream,
+                FileName = request.Attachment.FileName,
+                ContentType = request.Attachment.ContentType,
+                SizeBytes = request.Attachment.Length
+            };
 
-        var command = new CreateCommentCommand(
-            request.UserName,
-            request.Email,
-            request.HomePage,
-            request.CaptchaId,
-            request.CaptchaCode,
-            request.Text,
-            request.ParentId,
-            HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            Request.Headers.UserAgent.ToString(),
-            attachmentInput);
+        var command = new CreateCommentCommand
+        {
+            UserName = request.UserName,
+            Email = request.Email,
+            HomePage = request.HomePage,
+            CaptchaId = request.CaptchaId,
+            CaptchaCode = request.CaptchaCode,
+            Text = request.Text,
+            ParentId = request.ParentId,
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            UserAgent = Request.Headers.UserAgent.ToString(),
+            Attachment = attachmentInput
+        };
 
-        var result = await commentService.CreateAsync(command, cancellationToken);
+        var result = await _commentService.CreateAsync(command, cancellationToken);
 
         if (result.ParentNotFound)
         {
@@ -83,17 +106,31 @@ public class CommentsController(ICommentService commentService) : ControllerBase
     }
 
     [HttpPost("preview")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     public ActionResult Preview([FromBody] PreviewCommentRequest request)
     {
-        var result = commentService.Preview(request.Text);
+        var result = _commentService.Preview(request.Text);
         if (!result.IsValid)
         {
             return ValidationProblem(new ValidationProblemDetails(
-                new Dictionary<string, string[]> { ["text"] = [.. result.Errors] }));
+                new Dictionary<string, string[]> { ["text"] = result.Errors.ToArray() }));
         }
 
         return Ok(new { sanitizedHtml = result.SanitizedHtml });
+    }
+
+    [HttpPost("fill")]
+    public async Task<ActionResult> FillDatabase(
+        [FromQuery] int count = 25,
+        CancellationToken cancellationToken = default)
+    {
+        var added = await _commentService.FillDB(count, cancellationToken);
+        return Ok(new { added });
+    }
+
+    [HttpDelete]
+    public async Task<IActionResult> DeleteAll(CancellationToken cancellationToken = default)
+    {
+        await _commentService.DeleteAllAsync(cancellationToken);
+        return NoContent();
     }
 }
