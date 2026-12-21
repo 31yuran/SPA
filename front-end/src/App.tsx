@@ -65,6 +65,7 @@ function App() {
   const [error, setError] = useState<string | null>(null)
 
   const [newCommentsCount, setNewCommentsCount] = useState(0)
+  const [lastRealtimeAuthor, setLastRealtimeAuthor] = useState<string | null>(null)
 
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<CommentSearchHitDto[]>([])
@@ -134,21 +135,52 @@ function App() {
   ])
 
   useEffect(() => {
+    let disposed = false
+    let retryTimer: number | undefined
+    let startPromise: Promise<void> | null = null
+
     const connection = new HubConnectionBuilder()
       .withUrl('/hubs/comments')
       .withAutomaticReconnect()
       .configureLogging(LogLevel.Warning)
       .build()
 
-    connection.on('CommentCreated', () => {
+    connection.on('CommentCreated', (payload?: { authorUserName?: string }) => {
       setNewCommentsCount((count) => count + 1)
+      if (payload?.authorUserName) {
+        setLastRealtimeAuthor(payload.authorUserName)
+      }
     })
 
-    connection.start().catch(() => {})
+    async function startConnection() {
+      if (disposed) {
+        return
+      }
+
+      try {
+        startPromise = connection.start()
+        await startPromise
+      } catch (err) {
+        if (!disposed) {
+          console.warn('SignalR connection failed, retrying in 3s...', err)
+          retryTimer = window.setTimeout(startConnection, 3000)
+        }
+      }
+    }
+
+    startConnection()
 
     return () => {
+      disposed = true
+      if (retryTimer !== undefined) {
+        window.clearTimeout(retryTimer)
+      }
       connection.off('CommentCreated')
-      connection.stop()
+      Promise.resolve(startPromise)
+        .catch(() => {})
+        .finally(() => {
+          connection.stop().catch(() => {})
+        })
     }
   }, [])
 
@@ -215,8 +247,19 @@ function App() {
 
   function handleRefreshComments() {
     setNewCommentsCount(0)
+    setLastRealtimeAuthor(null)
     setPage(1)
     setReloadCount((count) => count + 1)
+  }
+
+  function handleCommentSubmitted() {
+    setPage(1)
+    setReloadCount((count) => count + 1)
+  }
+
+  function handleDismissRealtimeNotice() {
+    setNewCommentsCount(0)
+    setLastRealtimeAuthor(null)
   }
 
   function handleApplyFilter(payload: FilterSubmitPayload) {
@@ -244,7 +287,7 @@ function App() {
     try {
       await fillCommentsDb(25)
       setReplyTarget(null)
-      setNewCommentsCount(0)
+      handleDismissRealtimeNotice()
       setPage(1)
       setError(null)
       setReloadCount((count) => count + 1)
@@ -268,7 +311,7 @@ function App() {
       setReplyTarget(null)
       setSearchQuery('')
       setSearchResults([])
-      setNewCommentsCount(0)
+      handleDismissRealtimeNotice()
       setPage(1)
       setError(null)
       setReloadCount((count) => count + 1)
@@ -307,7 +350,7 @@ function App() {
       <CommentForm
         replyTarget={replyTarget}
         onCancelReply={() => setReplyTarget(null)}
-        onCommentCreated={handleRefreshComments}
+        onCommentCreated={handleCommentSubmitted}
       />
 
       {error && (
@@ -467,36 +510,48 @@ function App() {
         onPageChange={setPage}
       />
 
-      {data.items.length > 0 && (
+      {(data.items.length > 0 || newCommentsCount > 0) && (
         <section className="threads-section" aria-label="Ветки обсуждения">
-          <h2 className="section-title">Ветки комментариев</h2>
-          <div className="threads-list">
-            {data.items.map((rootComment) => (
-              <CommentNode
-                key={rootComment.id}
-                comment={rootComment}
-                activeReplyId={replyTarget?.id ?? null}
-                onReply={handleReply}
-                onOpenAttachment={setActiveAttachment}
-              />
-            ))}
+          <div className="threads-header">
+            <h2 className="section-title">Ветки комментариев</h2>
+            {newCommentsCount > 0 && (
+              <div className="realtime-inline-notice" role="status">
+                <span>
+                  Новых комментариев (SignalR): {newCommentsCount}
+                  {lastRealtimeAuthor ? ` · от ${lastRealtimeAuthor}` : ''}
+                </span>
+                <button
+                  type="button"
+                  className="retry-button"
+                  onClick={handleRefreshComments}
+                >
+                  Обновить
+                </button>
+                <button
+                  type="button"
+                  className="retry-button"
+                  aria-label="Скрыть уведомление"
+                  onClick={handleDismissRealtimeNotice}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
           </div>
+          {data.items.length > 0 && (
+            <div className="threads-list">
+              {data.items.map((rootComment) => (
+                <CommentNode
+                  key={rootComment.id}
+                  comment={rootComment}
+                  activeReplyId={replyTarget?.id ?? null}
+                  onReply={handleReply}
+                  onOpenAttachment={setActiveAttachment}
+                />
+              ))}
+            </div>
+          )}
         </section>
-      )}
-
-      {newCommentsCount > 0 && (
-        <div className="realtime-banner" role="status">
-          <span>
-            Появились новые комментарии ({newCommentsCount})
-          </span>
-          <button
-            type="button"
-            className="retry-button"
-            onClick={handleRefreshComments}
-          >
-            Показать
-          </button>
-        </div>
       )}
 
       <AttachmentModal

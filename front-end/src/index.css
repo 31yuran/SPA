@@ -420,6 +420,38 @@ body {
   margin-top: 28px;
 }
 
+.threads-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.threads-header .section-title {
+  margin: 0;
+}
+
+.realtime-inline-notice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background-color: #eff6ff;
+  color: #1e40af;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.realtime-inline-notice .retry-button {
+  padding: 3px 9px;
+  font-size: 12px;
+}
+
 .section-title {
   margin: 0 0 14px;
   font-size: 20px;
