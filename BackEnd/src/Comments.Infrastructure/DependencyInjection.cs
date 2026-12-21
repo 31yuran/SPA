@@ -24,7 +24,9 @@ public static class DependencyInjection
         string uploadsDirectory = "uploads",
         string? redisConnectionString = null,
         string? elasticsearchUrl = null,
-        RabbitMqOptions? rabbitMqOptions = null)
+        RabbitMqOptions? rabbitMqOptions = null,
+        string? blobConnectionString = null,
+        string? blobContainerName = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
@@ -61,7 +63,20 @@ public static class DependencyInjection
         services.AddSingleton<ICaptchaService, ImageSharpCaptchaService>();
         services.AddSingleton<IImageAttachmentProcessor, ImageAttachmentProcessor>();
         services.AddSingleton<ITextAttachmentProcessor, TextAttachmentProcessor>();
-        services.AddSingleton<IAttachmentStorage>(_ => new LocalDiskAttachmentStorage(uploadsDirectory));
+        if (!string.IsNullOrWhiteSpace(blobConnectionString))
+        {
+            var containerName = string.IsNullOrWhiteSpace(blobContainerName)
+                ? "attachments"
+                : blobContainerName.Trim();
+
+            services.AddSingleton<IAttachmentStorage>(_ =>
+                new AzureBlobAttachmentStorage(blobConnectionString, containerName));
+        }
+        else
+        {
+            services.AddSingleton<IAttachmentStorage>(_ =>
+                new LocalDiskAttachmentStorage(uploadsDirectory));
+        }
         services.AddScoped<ICommentRepository, EfCommentRepository>();
 
         services.AddSingleton<ICommentPostProcessQueue, CommentPostProcessQueue>();

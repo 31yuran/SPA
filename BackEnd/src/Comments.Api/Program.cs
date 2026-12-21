@@ -4,6 +4,7 @@ using Comments.Api.Infrastructure;
 using Comments.Application;
 using Comments.Application.Comments.Interfaces;
 using Comments.Infrastructure;
+using Comments.Infrastructure.Attachments;
 using Comments.Infrastructure.Messaging;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json.Serialization;
@@ -18,11 +19,23 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
 var elasticsearchUrl = builder.Configuration["Elasticsearch:Url"];
 var rabbitMqOptions = builder.Configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>();
-var uploadsPath = builder.Configuration["Storage:UploadsPath"] ?? "uploads";
+var storageOptions = builder.Configuration
+    .GetSection(StorageOptions.SectionName)
+    .Get<StorageOptions>() ?? new StorageOptions();
+var uploadsPath = string.IsNullOrWhiteSpace(storageOptions.UploadsPath)
+    ? "uploads"
+    : storageOptions.UploadsPath;
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 
 builder.Services.AddApplication();
-builder.Services.AddInfrastructure(connectionString, uploadsPath, redisConnectionString, elasticsearchUrl, rabbitMqOptions);
+builder.Services.AddInfrastructure(
+    connectionString,
+    uploadsPath,
+    redisConnectionString,
+    elasticsearchUrl,
+    rabbitMqOptions,
+    storageOptions.BlobConnectionString,
+    storageOptions.BlobContainerName);
 
 builder.Services
     .AddControllers()
