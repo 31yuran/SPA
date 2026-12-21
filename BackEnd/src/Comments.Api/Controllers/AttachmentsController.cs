@@ -15,8 +15,6 @@ public class AttachmentsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken = default)
     {
         var attachment = await _commentService.GetAttachmentForDownloadAsync(id, cancellationToken);

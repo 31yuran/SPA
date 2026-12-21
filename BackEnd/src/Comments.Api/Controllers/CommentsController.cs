@@ -20,7 +20,6 @@ public class CommentsController : ControllerBase
     }
 
     [HttpGet("search")]
-    [ProducesResponseType(typeof(IReadOnlyList<CommentSearchHitDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<CommentSearchHitDto>>> Search(
         [FromQuery] string q = "",
         [FromQuery] int limit = 20,
@@ -36,7 +35,6 @@ public class CommentsController : ControllerBase
     }
 
     [HttpGet]
-    [ProducesResponseType(typeof(PagedResult<CommentDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<CommentDto>>> GetComments(
         [FromQuery] CommentSortField sortBy = CommentSortField.CreatedAt,
         [FromQuery] SortDirection sortDir = SortDirection.Desc,
@@ -55,11 +53,6 @@ public class CommentsController : ControllerBase
     }
 
     [HttpPost]
-    [RequestSizeLimit(6 * 1024 * 1024)]
-    [RequestFormLimits(MultipartBodyLengthLimit = 6 * 1024 * 1024)]
-    [ProducesResponseType(typeof(CommentDto), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CommentDto>> CreateComment(
         [FromForm] CreateCommentFormRequest request,
         CancellationToken cancellationToken = default)
@@ -113,8 +106,6 @@ public class CommentsController : ControllerBase
     }
 
     [HttpPost("preview")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     public ActionResult Preview([FromBody] PreviewCommentRequest request)
     {
         var result = _commentService.Preview(request.Text);
@@ -128,7 +119,6 @@ public class CommentsController : ControllerBase
     }
 
     [HttpPost("fill")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult> FillDatabase(
         [FromQuery] int count = 25,
         CancellationToken cancellationToken = default)
@@ -138,7 +128,6 @@ public class CommentsController : ControllerBase
     }
 
     [HttpDelete]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> DeleteAll(CancellationToken cancellationToken = default)
     {
         await _commentService.DeleteAllAsync(cancellationToken);

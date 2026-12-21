@@ -240,7 +240,7 @@ public class CommentService : ICommentService
             }
 
             await _commentRepository.AddAsync(author, comment, cancellationToken);
-            _commentsCache.UpdateVersion();
+            //_commentsCache.UpdateVersion(); // moved to event handler
 
             await _eventPublisher.PublishAsync(
                 new CommentCreatedEvent(

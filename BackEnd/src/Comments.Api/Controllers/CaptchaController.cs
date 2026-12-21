@@ -15,8 +15,6 @@ public class CaptchaController : ControllerBase
     }
 
     [HttpGet]
-    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-    [ProducesResponseType(typeof(CaptchaChallenge), StatusCodes.Status200OK)]
     public ActionResult<CaptchaChallenge> Generate()
     {
         Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
