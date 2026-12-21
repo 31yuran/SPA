@@ -87,9 +87,8 @@ export function previewComment(text: string): Promise<PreviewResponse> {
   })
 }
 
-export function createComment(
-  input: CreateCommentInput,
-): Promise<CommentThreadDto> {
+export function createComment(input: CreateCommentInput)
+  : Promise<CommentThreadDto> {
   const formData = new FormData()
   formData.append('userName', input.userName)
   formData.append('email', input.email)
