@@ -13,7 +13,7 @@ public class ImageSharpCaptchaService : ICaptchaService
     private const int ImageWidth = 180;
     private const int ImageHeight = 60;
     private const int CodeLength = 6;
-    private static readonly TimeSpan CaptchaTtl = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan CaptchaTtl = TimeSpan.FromMinutes(10);
     private const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static readonly string[] PreferredFontFamilies =
     {
