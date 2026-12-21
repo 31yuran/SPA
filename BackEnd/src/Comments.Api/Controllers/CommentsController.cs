@@ -126,4 +126,22 @@ public class CommentsController : ControllerBase
 
         return Ok(new { sanitizedHtml = result.SanitizedHtml });
     }
+
+    [HttpPost("fill")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult> FillDatabase(
+        [FromQuery] int count = 25,
+        CancellationToken cancellationToken = default)
+    {
+        var added = await _commentService.FillDB(count, cancellationToken);
+        return Ok(new { added });
+    }
+
+    [HttpDelete]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteAll(CancellationToken cancellationToken = default)
+    {
+        await _commentService.DeleteAllAsync(cancellationToken);
+        return NoContent();
+    }
 }

@@ -136,6 +136,22 @@ public class CommentSearchService : ICommentSearchService
         return results;
     }
 
+    public async Task DeleteAllAsync(CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.DeleteAsync($"/{IndexName}", cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return;
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogWarning("Elasticsearch index deletion returned {StatusCode}.", response.StatusCode);
+        }
+
+        response.EnsureSuccessStatusCode();
+    }
+
     private static string StripHtml(string sanitizedHtml)
     {
         var withoutTags = HtmlTagRegex.Replace(sanitizedHtml, " ");

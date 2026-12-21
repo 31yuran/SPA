@@ -29,6 +29,14 @@ public interface ICommentRepository
         Comment comment,
         CancellationToken cancellationToken = default);
 
+    Task AddRangeAsync(
+        IEnumerable<ClientIdentity> authors,
+        IEnumerable<Comment> comments,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<string>> DeleteAllAsync(
+        CancellationToken cancellationToken = default);
+
     Task<AttachmentDownloadDto?> GetAttachmentByIdAsync(
         Guid attachmentId,
         CancellationToken cancellationToken = default);

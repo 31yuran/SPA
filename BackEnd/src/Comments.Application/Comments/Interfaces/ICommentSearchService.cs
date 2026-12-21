@@ -18,4 +18,6 @@ public interface ICommentSearchService
         string query,
         int limit = 20,
         CancellationToken cancellationToken = default);
+
+    Task DeleteAllAsync(CancellationToken cancellationToken = default);
 }

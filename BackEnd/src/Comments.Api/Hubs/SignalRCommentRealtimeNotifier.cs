@@ -13,14 +13,14 @@ public class SignalRCommentRealtimeNotifier : ICommentRealtimeNotifier
     }
 
     public Task NotifyCommentCreatedAsync(Guid commentId, Guid? parentId, Guid? rootId, string authorUserName,
-        CancellationToken cancellationToken = default) =>
-            _hubContext.Clients.All.SendAsync("CommentCreated",
-                new
-                {
-                    commentId,
-                    parentId,
-                    rootId,
-                    authorUserName
-                },
-                cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        return _hubContext.Clients.All.SendAsync("CommentCreated",
+            new { commentId, parentId, rootId, authorUserName},
+            cancellationToken);
+    }
+}
+
+public class CommentsHub : Hub
+{
 }

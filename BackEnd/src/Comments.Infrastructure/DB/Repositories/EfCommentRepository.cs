@@ -154,6 +154,33 @@ public class EfCommentRepository : ICommentRepository
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task AddRangeAsync(
+        IEnumerable<ClientIdentity> authors,
+        IEnumerable<Comment> comments,
+        CancellationToken cancellationToken = default)
+    {
+        _dbContext.ClientIdentities.AddRange(authors);
+        _dbContext.Comments.AddRange(comments);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<string>> DeleteAllAsync(CancellationToken cancellationToken = default)
+    {
+        var storedFileNames = await _dbContext.Attachments
+            .AsNoTracking()
+            .Select(a => a.StoredFileName)
+            .ToListAsync(cancellationToken);
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        await _dbContext.Attachments.ExecuteDeleteAsync(cancellationToken);
+        await _dbContext.Comments.ExecuteDeleteAsync(cancellationToken);
+        await _dbContext.ClientIdentities.ExecuteDeleteAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+        return storedFileNames;
+    }
+
     public Task<AttachmentDownloadDto?> GetAttachmentByIdAsync(
         Guid attachmentId,
         CancellationToken cancellationToken = default) =>

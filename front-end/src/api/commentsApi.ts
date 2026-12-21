@@ -360,3 +360,18 @@ export async function filterCommentsGraphQl(
     },
   }
 }
+
+export function fillCommentsDb(count = 25): Promise<{ added: number }> {
+  return requestJson<{ added: number }>(`/api/comments/fill?count=${count}`, {
+    method: 'POST',
+  })
+}
+
+export async function deleteAllComments(): Promise<void> {
+  const response = await fetch('/api/comments', {
+    method: 'DELETE',
+  })
+  if (!response.ok) {
+    throw await parseErrorResponse(response)
+  }
+}

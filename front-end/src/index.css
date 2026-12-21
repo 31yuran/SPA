@@ -229,6 +229,7 @@ body {
 
 .primary-button,
 .secondary-button,
+.danger-button,
 .retry-button,
 .page-button,
 .reply-button {
@@ -239,6 +240,24 @@ body {
   color: #1f2937;
   font-size: 14px;
   cursor: pointer;
+}
+
+.danger-button {
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.danger-button:hover:not(:disabled) {
+  background-color: #fef2f2;
+  border-color: #f87171;
+}
+
+.primary-button:disabled,
+.secondary-button:disabled,
+.danger-button:disabled,
+.page-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .primary-button {
@@ -269,13 +288,6 @@ body {
   background-color: #eff6ff;
   color: #1d4ed8;
   font-weight: 600;
-}
-
-.primary-button:disabled,
-.secondary-button:disabled,
-.page-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .comments-section {

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import {
+  deleteAllComments,
   fetchComments,
+  fillCommentsDb,
   filterCommentsGraphQl,
   searchComments,
 } from './api/commentsApi'
@@ -59,6 +61,7 @@ function App() {
 
   const [data, setData] = useState<PagedResult<CommentThreadDto>>(EMPTY_RESULT)
   const [isLoading, setIsLoading] = useState(false)
+  const [isMutatingDb, setIsMutatingDb] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const [newCommentsCount, setNewCommentsCount] = useState(0)
@@ -236,6 +239,48 @@ function App() {
     setIsFilterOpen(false)
   }
 
+  async function handleFillDb() {
+    setIsMutatingDb(true)
+    try {
+      await fillCommentsDb(25)
+      setReplyTarget(null)
+      setNewCommentsCount(0)
+      setPage(1)
+      setError(null)
+      setReloadCount((count) => count + 1)
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Ошибка заполнения базы комментариев'
+      setError(message)
+    } finally {
+      setIsMutatingDb(false)
+    }
+  }
+
+  async function handleDeleteAll() {
+    if (!window.confirm('Удалить все комментарии?')) {
+      return
+    }
+
+    setIsMutatingDb(true)
+    try {
+      await deleteAllComments()
+      setReplyTarget(null)
+      setSearchQuery('')
+      setSearchResults([])
+      setNewCommentsCount(0)
+      setPage(1)
+      setError(null)
+      setReloadCount((count) => count + 1)
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Ошибка удаления комментариев'
+      setError(message)
+    } finally {
+      setIsMutatingDb(false)
+    }
+  }
+
   const activeFilterChips: string[] = []
   if (activeFilter.userName) {
     activeFilterChips.push(`Автор: ${activeFilter.userName}`)
@@ -321,6 +366,24 @@ function App() {
               />
             )}
           </div>
+
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={handleFillDb}
+            disabled={isLoading || isMutatingDb}
+          >
+            {isMutatingDb ? 'Выполняется...' : 'Заполнить БД'}
+          </button>
+
+          <button
+            type="button"
+            className="danger-button"
+            onClick={handleDeleteAll}
+            disabled={isLoading || isMutatingDb}
+          >
+            Удалить все
+          </button>
         </div>
 
         {isGraphQlFilterActive && (
