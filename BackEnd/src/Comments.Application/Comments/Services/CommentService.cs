@@ -36,6 +36,12 @@ public interface ICommentService
     Task<AttachmentDownloadResult?> GetAttachmentForDownloadAsync(
         Guid attachmentId,
         CancellationToken cancellationToken = default);
+
+    Task<int> FillDB(
+        int count = 25,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteAllAsync(CancellationToken cancellationToken = default);
 }
 
 public class CommentService : ICommentService
@@ -51,6 +57,7 @@ public class CommentService : ICommentService
     private readonly IAttachmentStorage _attachmentStorage;
     private readonly ICommentsCache _commentsCache;
     private readonly IEventPublisher _eventPublisher;
+    private readonly ICommentSearchService? _searchService;
 
     public CommentService(
         ICommentRepository commentRepository,
@@ -60,7 +67,8 @@ public class CommentService : ICommentService
         ITextAttachmentProcessor textProcessor,
         IAttachmentStorage attachmentStorage,
         ICommentsCache commentsCache,
-        IEventPublisher eventPublisher)
+        IEventPublisher eventPublisher,
+        ICommentSearchService? searchService = null)
     {
         _commentRepository = commentRepository;
         _captchaService = captchaService;
@@ -70,6 +78,7 @@ public class CommentService : ICommentService
         _attachmentStorage = attachmentStorage;
         _commentsCache = commentsCache;
         _eventPublisher = eventPublisher;
+        _searchService = searchService;
     }
 
     private record PreparedAttachment(
@@ -231,7 +240,7 @@ public class CommentService : ICommentService
             }
 
             await _commentRepository.AddAsync(author, comment, cancellationToken);
-            _commentsCache.UpdateVersion();
+            //_commentsCache.UpdateVersion(); // moved to event handler
 
             await _eventPublisher.PublishAsync(
                 new CommentCreatedEvent(
@@ -307,6 +316,102 @@ public class CommentService : ICommentService
             Metadata = metadata,
             Content = stream
         };
+    }
+
+    public async Task<int> FillDB(int count = 25, CancellationToken cancellationToken = default)
+    {
+        var normalizedCount = Math.Clamp(count, 1, 200);
+        var baseTime = DateTime.UtcNow;
+
+        string[] sampleTexts =
+        {
+            "Корневой комментарий <strong>#{0}</strong>: проверка сортировки и пагинации.",
+            "Тестовое сообщение <i>#{0}</i> с кодом <code>var id = {0};</code>.",
+            "Запись #{0}: ссылка на <a href=\"https://example.com\">документацию</a> и обычный текст.",
+            "Комментарий #{0}: проверка отображения списка ветки без вложений."
+        };
+
+        var authors = new List<ClientIdentity>(normalizedCount);
+        var comments = new List<Comment>(normalizedCount);
+
+        for (var i = 0; i < normalizedCount; i++)
+        {
+            var number = i + 1;
+            var createdAt = baseTime.AddMinutes(-i);
+            var rawText = string.Format(sampleTexts[i % sampleTexts.Length], number);
+            var validation = _xhtmlValidator.ValidateAndSanitize(rawText);
+            var sanitizedHtml = validation.IsValid && validation.SanitizedHtml is not null
+                ? validation.SanitizedHtml
+                : System.Net.WebUtility.HtmlEncode(rawText);
+
+            var author = new ClientIdentity
+            {
+                UserName = $"User{number:D2}",
+                Email = $"user{number:D2}@example.com",
+                HomePage = number % 2 == 0 ? $"https://example.com/users/{number}" : null,
+                IpAddress = $"127.0.0.{(i % 250) + 1}",
+                UserAgent = "SeedGenerator/1.0",
+                CreatedAt = createdAt
+            };
+
+            var comment = new Comment
+            {
+                AuthorId = author.Id,
+                ParentId = null,
+                RootId = null,
+                RawText = rawText,
+                SanitizedHtml = sanitizedHtml,
+                Depth = 0,
+                CreatedAt = createdAt
+            };
+
+            authors.Add(author);
+            comments.Add(comment);
+        }
+
+        await _commentRepository.AddRangeAsync(authors, comments, cancellationToken);
+        _commentsCache.UpdateVersion();
+
+        if (_searchService is not null)
+        {
+            for (var i = 0; i < comments.Count; i++)
+            {
+                var comment = comments[i];
+                var author = authors[i];
+
+                await _searchService.IndexAsync(
+                    comment.Id,
+                    comment.ParentId,
+                    comment.RootId,
+                    author.UserName,
+                    author.Email,
+                    comment.SanitizedHtml,
+                    comment.CreatedAt,
+                    cancellationToken);
+            }
+        }
+
+        return normalizedCount;
+    }
+
+    public async Task DeleteAllAsync(CancellationToken cancellationToken = default)
+    {
+        var storedFileNames = await _commentRepository.DeleteAllAsync(cancellationToken);
+
+        foreach (var fileName in storedFileNames)
+        {
+            if (!string.IsNullOrWhiteSpace(fileName))
+            {
+                await _attachmentStorage.DeleteIfExistsAsync(fileName, cancellationToken);
+            }
+        }
+
+        _commentsCache.UpdateVersion();
+
+        if (_searchService is not null)
+        {
+            await _searchService.DeleteAllAsync(cancellationToken);
+        }
     }
 
     private Dictionary<string, string[]> ValidateBasicFields(CreateCommentCommand command)

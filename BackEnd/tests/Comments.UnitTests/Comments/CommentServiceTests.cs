@@ -20,6 +20,7 @@ public class CommentServiceTests
     private readonly Mock<IAttachmentStorage> _storageMock = new();
     private readonly Mock<ICommentsCache> _cacheMock = new();
     private readonly Mock<IEventPublisher> _eventPublisherMock = new();
+    private readonly Mock<ICommentSearchService> _searchServiceMock = new();
 
     public CommentServiceTests()
     {
@@ -296,6 +297,84 @@ public class CommentServiceTests
         _cacheMock.Verify(x => x.UpdateVersion(), Times.Never);
     }
 
+    [Fact]
+    public async Task FillDB_CreatesRootCommentsWithAllRequiredFieldsAndUpdatesCache()
+    {
+        List<ClientIdentity>? capturedAuthors = null;
+        List<Comment>? capturedComments = null;
+
+        _repositoryMock
+            .Setup(x => x.AddRangeAsync(
+                It.IsAny<IEnumerable<ClientIdentity>>(),
+                It.IsAny<IEnumerable<Comment>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<IEnumerable<ClientIdentity>, IEnumerable<Comment>, CancellationToken>((authors, comments, _) =>
+            {
+                capturedAuthors = authors.ToList();
+                capturedComments = comments.ToList();
+            })
+            .Returns(Task.CompletedTask);
+
+        var service = CreateService();
+
+        var added = await service.FillDB(25);
+
+        Assert.Equal(25, added);
+        Assert.NotNull(capturedAuthors);
+        Assert.NotNull(capturedComments);
+        Assert.Equal(25, capturedAuthors.Count);
+        Assert.Equal(25, capturedComments.Count);
+
+        Assert.All(capturedAuthors, author =>
+        {
+            Assert.NotEqual(Guid.Empty, author.Id);
+            Assert.False(string.IsNullOrWhiteSpace(author.UserName));
+            Assert.False(string.IsNullOrWhiteSpace(author.Email));
+            Assert.False(string.IsNullOrWhiteSpace(author.IpAddress));
+            Assert.False(string.IsNullOrWhiteSpace(author.UserAgent));
+        });
+
+        Assert.All(capturedComments, comment =>
+        {
+            Assert.NotEqual(Guid.Empty, comment.Id);
+            Assert.NotEqual(Guid.Empty, comment.AuthorId);
+            Assert.Null(comment.ParentId);
+            Assert.Null(comment.RootId);
+            Assert.Equal(0, comment.Depth);
+            Assert.False(string.IsNullOrWhiteSpace(comment.RawText));
+            Assert.False(string.IsNullOrWhiteSpace(comment.SanitizedHtml));
+        });
+
+        _cacheMock.Verify(x => x.UpdateVersion(), Times.Once);
+        _searchServiceMock.Verify(x => x.IndexAsync(
+            It.IsAny<Guid>(),
+            null,
+            null,
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<DateTime>(),
+            It.IsAny<CancellationToken>()), Times.Exactly(25));
+    }
+
+    [Fact]
+    public async Task DeleteAllAsync_DeletesCommentsFilesCacheAndSearchIndex()
+    {
+        _repositoryMock
+            .Setup(x => x.DeleteAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { "a.png", "b.txt" });
+
+        var service = CreateService();
+
+        await service.DeleteAllAsync();
+
+        _repositoryMock.Verify(x => x.DeleteAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _storageMock.Verify(x => x.DeleteIfExistsAsync("a.png", It.IsAny<CancellationToken>()), Times.Once);
+        _storageMock.Verify(x => x.DeleteIfExistsAsync("b.txt", It.IsAny<CancellationToken>()), Times.Once);
+        _cacheMock.Verify(x => x.UpdateVersion(), Times.Once);
+        _searchServiceMock.Verify(x => x.DeleteAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private CommentService CreateService() =>
         new(
             _repositoryMock.Object,
@@ -305,7 +384,8 @@ public class CommentServiceTests
             new TextAttachmentProcessor(),
             _storageMock.Object,
             _cacheMock.Object,
-            _eventPublisherMock.Object);
+            _eventPublisherMock.Object,
+            _searchServiceMock.Object);
 
     private static CreateCommentCommand CreateValidCommand() =>
         new()

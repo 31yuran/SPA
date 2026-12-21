@@ -87,9 +87,8 @@ export function previewComment(text: string): Promise<PreviewResponse> {
   })
 }
 
-export function createComment(
-  input: CreateCommentInput,
-): Promise<CommentThreadDto> {
+export function createComment(input: CreateCommentInput)
+  : Promise<CommentThreadDto> {
   const formData = new FormData()
   formData.append('userName', input.userName)
   formData.append('email', input.email)
@@ -358,5 +357,20 @@ export async function filterCommentsGraphQl(
       query: FILTER_COMMENTS_GRAPHQL_QUERY,
       variables,
     },
+  }
+}
+
+export function fillCommentsDb(count = 25): Promise<{ added: number }> {
+  return requestJson<{ added: number }>(`/api/comments/fill?count=${count}`, {
+    method: 'POST',
+  })
+}
+
+export async function deleteAllComments(): Promise<void> {
+  const response = await fetch('/api/comments', {
+    method: 'DELETE',
+  })
+  if (!response.ok) {
+    throw await parseErrorResponse(response)
   }
 }

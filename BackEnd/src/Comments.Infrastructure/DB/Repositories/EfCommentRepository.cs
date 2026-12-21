@@ -2,6 +2,7 @@ using Comments.Application.Comments.Contracts;
 using Comments.Application.Comments.Interfaces;
 using Comments.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using StackExchange.Redis;
 
 namespace Comments.Infrastructure.DB.Repositories;
 
@@ -154,47 +155,90 @@ public class EfCommentRepository : ICommentRepository
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task AddRangeAsync(
+        IEnumerable<ClientIdentity> authors,
+        IEnumerable<Comment> comments,
+        CancellationToken cancellationToken = default)
+    {
+        _dbContext.ClientIdentities.AddRange(authors);
+        _dbContext.Comments.AddRange(comments);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<string>> DeleteAllAsync(CancellationToken cancellationToken = default)
+    {
+        var storedFileNames = await _dbContext.Attachments
+            .AsNoTracking()
+            .Select(a => a.StoredFileName)
+            .ToListAsync(cancellationToken);
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        await _dbContext.Attachments.ExecuteDeleteAsync(cancellationToken);
+        await _dbContext.Comments.ExecuteDeleteAsync(cancellationToken);
+        await _dbContext.ClientIdentities.ExecuteDeleteAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+        return storedFileNames;
+    }
+
     public Task<AttachmentDownloadDto?> GetAttachmentByIdAsync(
         Guid attachmentId,
-        CancellationToken cancellationToken = default) =>
-        _dbContext.Attachments
-            .AsNoTracking()
-            .Where(a => a.Id == attachmentId)
-            .Select(a => new AttachmentDownloadDto
-            {
-                Id = a.Id,
-                OriginalFileName = a.OriginalFileName,
-                StoredFileName = a.StoredFileName,
-                ContentType = a.ContentType
-            })
-            .FirstOrDefaultAsync(cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        return _dbContext.Attachments
+               .AsNoTracking()
+               .Where(a => a.Id == attachmentId)
+               .Select(a => new AttachmentDownloadDto
+               {
+                   Id = a.Id,
+                   OriginalFileName = a.OriginalFileName,
+                   StoredFileName = a.StoredFileName,
+                   ContentType = a.ContentType
+               })
+               .FirstOrDefaultAsync(cancellationToken);
+    }
 
-    private static IOrderedQueryable<Comment> ApplySorting(
+    private IOrderedQueryable<Comment> ApplySorting(
         IQueryable<Comment> query,
         CommentSortField sortBy,
-        SortDirection sortDir) => (sortBy, sortDir) switch
+        SortDirection sortDir)
     {
-        (CommentSortField.UserName, SortDirection.Asc) =>
-            query.OrderBy(c => c.Author.UserName).ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id),
-        (CommentSortField.UserName, SortDirection.Desc) =>
-            query.OrderByDescending(c => c.Author.UserName).ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id),
-        (CommentSortField.Email, SortDirection.Asc) =>
-            query.OrderBy(c => c.Author.Email).ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id),
-        (CommentSortField.Email, SortDirection.Desc) =>
-            query.OrderByDescending(c => c.Author.Email).ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id),
-        (_, SortDirection.Asc) =>
-            query.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id),
-        _ =>
-            query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
-    };
+        var isAsc = sortDir == SortDirection.Asc;
+        IOrderedQueryable<Comment> ordered;
+
+        switch (sortBy)
+        {
+            case CommentSortField.UserName:
+                ordered = isAsc
+                    ? query.OrderBy(c => c.Author.UserName)
+                    : query.OrderByDescending(c => c.Author.UserName);
+                break;
+
+            case CommentSortField.Email:
+                ordered = isAsc 
+                    ? query.OrderBy(c => c.Author.Email) 
+                    : query.OrderByDescending(c => c.Author.Email);
+                break;
+
+            default:
+                return isAsc
+                    ? query.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+                    : query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id);
+        }
+
+        return ordered.ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id);
+    }
 
     private static CommentDto MapToThreadDto(
         Comment comment,
         IReadOnlyDictionary<Guid, IReadOnlyList<Comment>> repliesByParent)
     {
-        var childReplies = repliesByParent.TryGetValue(comment.Id, out var children)
-            ? children.Select(child => MapToThreadDto(child, repliesByParent)).ToList()
-            : new List<CommentDto>();
+        IReadOnlyList<CommentDto> childReplies = Array.Empty<CommentDto>();
+        if (repliesByParent.TryGetValue(comment.Id, out var children))
+        {
+            childReplies = children.Select(child => MapToThreadDto(child, repliesByParent)).ToList();
+        }
 
         var attachmentDto = comment.Attachment is null
             ? null

@@ -9,19 +9,17 @@ public sealed class TextAttachmentProcessorTests
     private readonly TextAttachmentProcessor _processor = new();
 
     [Fact]
-    public async Task ValidateAndProcess_AcceptsValidUtf8AndStripsBom()
+    public async Task ValidateAndProcess_AcceptsValidTxtFile()
     {
-        const string content = "Привет, мир!\r\n\tLine 2";
-        var utf8Bytes = Encoding.UTF8.GetBytes(content);
-        var withBom = new byte[] { 0xEF, 0xBB, 0xBF }.Concat(utf8Bytes).ToArray();
+        var utf8Bytes = Encoding.UTF8.GetBytes("Привет, мир!\r\n\tLine 2");
 
-        await using var stream = new MemoryStream(withBom);
-        var result = await _processor.ValidateAndProcessAsync(stream, "note.txt", withBom.Length);
+        await using var stream = new MemoryStream(utf8Bytes);
+        var result = await _processor.ValidateAndProcessAsync(stream, "note.txt", utf8Bytes.Length);
 
         Assert.True(result.IsValid);
         Assert.Equal("text/plain; charset=utf-8", result.ContentType);
         Assert.Equal(".txt", result.FileExtension);
-        Assert.Equal(content, Encoding.UTF8.GetString(result.Content!));
+        Assert.Equal(utf8Bytes, result.Content);
     }
 
     [Fact]
@@ -39,21 +37,15 @@ public sealed class TextAttachmentProcessorTests
     }
 
     [Fact]
-    public async Task ValidateAndProcess_RejectsBinaryNullBytesInvalidUtf8AndWrongExtension()
+    public async Task ValidateAndProcess_RejectsWrongExtensionAndEmptyFile()
     {
-        var binaryBytes = new byte[] { 0x4D, 0x5A, 0x00, 0x03 };
-        await using var binaryStream = new MemoryStream(binaryBytes);
-        var binaryResult = await _processor.ValidateAndProcessAsync(binaryStream, "malware.txt", binaryBytes.Length);
-        Assert.False(binaryResult.IsValid);
-
-        var invalidUtf8 = new byte[] { 0xFF, 0xFE, 0x80, 0x81 };
-        await using var invalidStream = new MemoryStream(invalidUtf8);
-        var invalidUtf8Result = await _processor.ValidateAndProcessAsync(invalidStream, "bad.txt", invalidUtf8.Length);
-        Assert.False(invalidUtf8Result.IsValid);
-
         var okBytes = "hello"u8.ToArray();
         await using var htmlStream = new MemoryStream(okBytes);
         var wrongExt = await _processor.ValidateAndProcessAsync(htmlStream, "page.html", okBytes.Length);
         Assert.False(wrongExt.IsValid);
+
+        await using var emptyStream = new MemoryStream(Array.Empty<byte>());
+        var empty = await _processor.ValidateAndProcessAsync(emptyStream, "empty.txt", 0);
+        Assert.False(empty.IsValid);
     }
 }

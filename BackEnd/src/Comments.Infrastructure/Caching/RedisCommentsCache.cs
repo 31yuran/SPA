@@ -21,7 +21,7 @@ public class RedisCommentsCache : ICommentsCache
         SortDirection sortDir,
         int page,
         int pageSize,
-        Func<CancellationToken, Task<PagedResult<CommentDto>>> func,
+        Func<CancellationToken, Task<PagedResult<CommentDto>>> loadFromDBfunc,
         CancellationToken cancellationToken = default)
     {
         var db = _redis.GetDatabase();
@@ -39,7 +39,7 @@ public class RedisCommentsCache : ICommentsCache
             }
         }
 
-        var result = await func(cancellationToken);
+        var result = await loadFromDBfunc(cancellationToken);
         var json = JsonSerializer.Serialize(result);
         await db.StringSetAsync(key, json, CacheDuration);
         return result;
