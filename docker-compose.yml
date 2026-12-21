@@ -83,6 +83,16 @@ services:
       retries: 10
       start_period: 10s
 
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:latest
+    container_name: spa-azurite
+    restart: unless-stopped
+    command: "azurite-blob --blobHost 0.0.0.0 --blobPort 10000"
+    ports:
+      - "${AZURITE_BLOB_PORT:-10000}:10000"
+    volumes:
+      - azurite_data:/data
+
   api:
     build:
       context: ./BackEnd
@@ -98,12 +108,16 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      azurite:
+        condition: service_started
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=${POSTGRES_DB:-comments_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
       Database__AutoMigrate: "true"
       Storage__UploadsPath: /app/uploads
+      Storage__BlobConnectionString: "${STORAGE_BLOB_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}"
+      Storage__BlobContainerName: "${STORAGE_BLOB_CONTAINER_NAME:-attachments}"
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:5173}
       Cors__AllowedOrigins__1: http://localhost:${FRONTEND_PORT:-3000}
       ConnectionStrings__Redis: redis:6379
@@ -145,6 +159,8 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
+      azurite:
+        condition: service_started
       elasticsearch:
         condition: service_started
     environment:
@@ -162,3 +178,4 @@ volumes:
   api_uploads:
   esdata:
   rabbitmq_data:
+  azurite_data:
