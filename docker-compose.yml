@@ -94,6 +94,7 @@ services:
       - azurite_data:/data
 
   api:
+    image: ${DOCKERHUB_USER:-local}/spa-comments-api:${IMAGE_TAG:-latest}
     build:
       context: ./BackEnd
       dockerfile: src/Comments.Api/Dockerfile
@@ -116,7 +117,8 @@ services:
       ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=${POSTGRES_DB:-comments_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
       Database__AutoMigrate: "true"
       Storage__UploadsPath: /app/uploads
-      Storage__BlobConnectionString: "${STORAGE_BLOB_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}"
+      #Storage__BlobConnectionString: "${STORAGE_BLOB_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}"
+      Storage__BlobConnectionString: "" # Disable blob storage by default
       Storage__BlobContainerName: "${STORAGE_BLOB_CONTAINER_NAME:-attachments}"
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:5173}
       Cors__AllowedOrigins__1: http://localhost:${FRONTEND_PORT:-3000}
@@ -139,6 +141,7 @@ services:
       start_period: 15s
 
   frontend:
+    image: ${DOCKERHUB_USER:-local}/spa-comments-frontend:${IMAGE_TAG:-latest}
     build:
       context: ./front-end
       dockerfile: Dockerfile
@@ -151,6 +154,7 @@ services:
       - "${FRONTEND_PORT:-3000}:80"
 
   worker:
+    image: ${DOCKERHUB_USER:-local}/spa-comments-worker:${IMAGE_TAG:-latest}
     build:
       context: ./BackEnd
       dockerfile: src/Comments.Worker/Dockerfile

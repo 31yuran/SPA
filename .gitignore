@@ -80,3 +80,6 @@ wwwroot/uploads/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Production / VPS build copy
+BackEnd_prod/
