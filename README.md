@@ -77,7 +77,7 @@ SPA/
 | Сервис | URL / Порт | Учётные данные / Примечание |
 | :--- | :--- | :--- |
 | **Тестовый сервер (live)** | `http://194.61.53.135/` | Развёрнутое приложение для тестирования |
-| **Frontend (SPA, локально)** | `http://localhost:3000` | React + Nginx (`/api/*`, `/graphql`, `/hubs/*` проксируются на `api:8080`) |
+| **Frontend (SPA, локально)** | `http://localhost:5173` | React + Nginx (`/api/*`, `/graphql`, `/hubs/*` проксируются на `api:8080`) |
 | **Backend Swagger UI** | `http://localhost:8080/swagger` | Healthcheck: `http://localhost:8080/health` |
 | **GraphQL UI** | `http://localhost:8080/graphql` | Встроенный UI (в режиме `Development`) |
 | **pgAdmin 4** | `http://localhost:5050` | `admin@example.com` / `admin` (хост БД: `db`, порт `5432`) |
@@ -113,7 +113,7 @@ docker compose -f docker-compose.prod.yml up -d
    npm install
    npm run dev:5059
    ```
-   Приложение откроется на `http://localhost:3000`.
+   Приложение откроется на `http://localhost:5173`.
 
 ## Проверка и тесты
 
